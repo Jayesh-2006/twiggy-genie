@@ -9,6 +9,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 
 from app.api.auth import router as auth_router
+from app.api.cart import router as cart_router
+from app.api.catalogue import router as catalogue_router
 from app.config import Settings
 from app.db.session import make_engine, make_session_factory
 
@@ -30,6 +32,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(catalogue_router)
+app.include_router(cart_router)
 
 
 @app.exception_handler(HTTPException)

@@ -23,9 +23,12 @@ bearer = HTTPBearer(auto_error=False)
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
-def api_error(status: int, code: str, message: str) -> HTTPException:
+def api_error(status: int, code: str, message: str, details: dict | None = None) -> HTTPException:
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
-    return HTTPException(status_code=status, detail={"code": code, "message": message}, headers=headers)
+    detail = {"code": code, "message": message}
+    if details is not None:
+        detail["details"] = details
+    return HTTPException(status_code=status, detail=detail, headers=headers)
 
 
 def unauthorized() -> HTTPException:

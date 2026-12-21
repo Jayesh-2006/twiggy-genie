@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -9,8 +9,10 @@ from pydantic import (
 )
 
 Diet = Literal["jain", "veg", "eggetarian", "nonveg"]
+AllergenLabel = Literal["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"]
+ALLERGEN_LABELS = frozenset(get_args(AllergenLabel))
 Allergen = Annotated[
-    Literal["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"],
+    AllergenLabel,
     BeforeValidator(lambda value: value.strip().lower() if isinstance(value, str) else value),
 ]
 AllergenList = Annotated[list[Allergen], Field(max_length=32)]

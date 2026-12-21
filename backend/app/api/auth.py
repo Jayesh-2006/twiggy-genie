@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import (
     CurrentIdentity, Identity, Session, api_error, hash_password, issue_token, verify_password,
 )
+from app.guardrails import DIET_RANK
 from app.models import Cart, User, UserPreference, UserProfile
 from app.schemas.auth import (
     AuthResponse, EvalTokenRequest, LoginRequest, ProfilePatch, ProfileResponse,
@@ -88,9 +89,6 @@ async def evaluator_token(form: EvalTokenRequest, request: Request, session: Ses
 @router.get("/profile", response_model=ProfileResponse)
 async def get_profile(identity: CurrentIdentity):
     return safe_profile(identity)
-
-
-DIET_RANK = {"jain": 0, "veg": 1, "eggetarian": 2, "nonveg": 3}
 
 
 def relaxes_constraints(profile: UserProfile, changes: dict) -> bool:
