@@ -13,6 +13,8 @@ from app.api.cart import router as cart_router
 from app.api.catalogue import router as catalogue_router
 from app.config import Settings
 from app.db.session import make_engine, make_session_factory
+from app.mcp import create_mcp
+from app.schemas.common import HealthResponse, ReadinessResponse
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +27,8 @@ async def lifespan(app: FastAPI):
     app.state.engine = make_engine(settings)
     app.state.session_factory = make_session_factory(app.state.engine)
     try:
-        yield
+        async with mcp_server.session_manager.run():
+            yield
     finally:
         await app.state.engine.dispose()
 
@@ -34,6 +37,9 @@ app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(catalogue_router)
 app.include_router(cart_router)
+mcp_server, mcp_endpoint = create_mcp(app)
+# Bind the exact public path without a trailing-slash mount redirect.
+app.add_route("/mcp", mcp_endpoint, methods=["POST", "GET", "DELETE"], name="mcp")
 
 
 @app.exception_handler(HTTPException)
@@ -51,12 +57,12 @@ async def validation_error(request: Request, exc: RequestValidationError):
     })
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 async def health():
     return {"status": "ok"}
 
 
-@app.get("/ready")
+@app.get("/ready", response_model=ReadinessResponse, responses={503: {"model": ReadinessResponse}})
 async def ready(response: Response):
     try:
         async with app.state.engine.connect() as connection:

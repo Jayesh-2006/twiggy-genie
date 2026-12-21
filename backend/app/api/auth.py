@@ -15,6 +15,7 @@ from app.schemas.auth import (
     AuthResponse, EvalTokenRequest, LoginRequest, ProfilePatch, ProfileResponse,
     SignupRequest, TokenResponse, budget_to_paise,
 )
+from app.schemas.common import ApiErrorResponse
 
 router = APIRouter(prefix="/api", tags=["authentication and profile"])
 
@@ -58,7 +59,9 @@ async def create_identity(
     return Identity(user=user, profile=profile)
 
 
-@router.post("/auth/signup", response_model=AuthResponse, status_code=201)
+@router.post("/auth/signup", response_model=AuthResponse, status_code=201, responses={
+    409: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
+})
 async def signup(form: SignupRequest, request: Request, session: Session):
     identity = await create_identity(
         session, form, name=form.name, email=str(form.email).casefold(),
@@ -67,7 +70,9 @@ async def signup(form: SignupRequest, request: Request, session: Session):
     return AuthResponse(token=issue_token(identity.user.id, request.app.state.settings), profile=safe_profile(identity))
 
 
-@router.post("/auth/login", response_model=AuthResponse)
+@router.post("/auth/login", response_model=AuthResponse, responses={
+    401: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
+})
 async def login(form: LoginRequest, request: Request, session: Session):
     result = await session.execute(
         select(User, UserProfile).join(UserProfile, UserProfile.user_id == User.id)
@@ -80,13 +85,13 @@ async def login(form: LoginRequest, request: Request, session: Session):
     return AuthResponse(token=issue_token(identity.user.id, request.app.state.settings), profile=safe_profile(identity))
 
 
-@router.post("/eval/token", response_model=TokenResponse)
+@router.post("/eval/token", response_model=TokenResponse, responses={422: {"model": ApiErrorResponse}})
 async def evaluator_token(form: EvalTokenRequest, request: Request, session: Session):
     identity = await create_identity(session, form, name="Evaluator")
     return TokenResponse(token=issue_token(identity.user.id, request.app.state.settings))
 
 
-@router.get("/profile", response_model=ProfileResponse)
+@router.get("/profile", response_model=ProfileResponse, responses={401: {"model": ApiErrorResponse}})
 async def get_profile(identity: CurrentIdentity):
     return safe_profile(identity)
 
@@ -102,7 +107,10 @@ def relaxes_constraints(profile: UserProfile, changes: dict) -> bool:
     return False
 
 
-@router.patch("/profile", response_model=ProfileResponse)
+@router.patch("/profile", response_model=ProfileResponse, responses={
+    401: {"model": ApiErrorResponse}, 403: {"model": ApiErrorResponse},
+    409: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
+})
 async def patch_profile(form: ProfilePatch, identity: CurrentIdentity, session: Session):
     # Refresh after locking so concurrent patches cannot overwrite a newer profile version.
     profile = (await session.execute(

@@ -4,9 +4,12 @@ from fastapi import APIRouter, Query
 
 from app.auth import CurrentIdentity, Session
 from app.schemas.cart import AddCartItem, CartResponse, SetCartItem
+from app.schemas.common import ApiErrorResponse
 from app.services.cart import add_to_cart, remove_cart_item, set_cart_item, view_cart
 
-router = APIRouter(prefix="/api/cart", tags=["cart"])
+router = APIRouter(prefix="/api/cart", tags=["cart"], responses={
+    401: {"model": ApiErrorResponse}, 409: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
+})
 
 
 @router.get("", response_model=CartResponse)
@@ -14,17 +17,17 @@ async def get_cart(identity: CurrentIdentity, session: Session):
     return await view_cart(session, identity.user.id)
 
 
-@router.post("/items", response_model=CartResponse)
+@router.post("/items", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})
 async def add_item(form: AddCartItem, identity: CurrentIdentity, session: Session):
     return await add_to_cart(session, identity.user.id, form)
 
 
-@router.patch("/items/{dish_id}", response_model=CartResponse)
+@router.patch("/items/{dish_id}", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})
 async def set_item(dish_id: str, form: SetCartItem, identity: CurrentIdentity, session: Session):
     return await set_cart_item(session, identity.user.id, dish_id, form)
 
 
-@router.delete("/items/{dish_id}", response_model=CartResponse)
+@router.delete("/items/{dish_id}", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})
 async def remove_item(
     dish_id: str, identity: CurrentIdentity, session: Session,
     expected_version: Annotated[int | None, Query(ge=0)] = None,
