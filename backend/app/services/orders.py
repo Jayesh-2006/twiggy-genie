@@ -3,17 +3,18 @@ from hashlib import sha256
 import json
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import api_error
 from app.guardrails import ActiveConstraints, canonical_allergens
 from app.models import Order, OrderItem, OrderPreview, OrderStatusEvent
-from app.schemas.orders import DeliverySnapshot, OrderEvent, OrderResponse, PreviewItem, PreviewResponse, PreviewSummary
+from app.schemas.orders import DeliverySnapshot, OrderEvent, OrderHistoryFilters, OrderHistoryResponse, OrderResponse, PreviewItem, PreviewResponse, PreviewSummary
 from app.services.cart import CartState, finish_cart_edit, invalidate_cart_previews, load_cart_for_edit, summarize_cart
 
 HIGH_VALUE_PAISE = 200_000
 PREVIEW_TTL = timedelta(minutes=5)
+LIFECYCLE = (("PLACED", 0), ("ACCEPTED", 10), ("PREPARING", 20), ("OUT_FOR_DELIVERY", 60), ("DELIVERED", 120))
 
 
 async def build_preview_summary(session: AsyncSession, state: CartState) -> PreviewSummary:
@@ -85,31 +86,38 @@ async def preview_order(session: AsyncSession, user_id: UUID, expected_version: 
         raise
 
 
+async def rotate_high_value_preview(session: AsyncSession, preview: OrderPreview) -> PreviewResponse:
+    preview.invalidated_at = datetime.now(timezone.utc)
+    replacement = OrderPreview(id=uuid4(), user_id=preview.user_id, cart_id=preview.cart_id,
+                               cart_version=preview.cart_version, profile_version=preview.profile_version,
+                               digest=preview.digest, snapshot=preview.snapshot, total_paise=preview.total_paise,
+                               approval_stage=2, expires_at=preview.expires_at)
+    session.add(replacement)
+    response = preview_response(replacement)
+    await session.commit()
+    return response
+
+
 async def advance_high_value_approval(session: AsyncSession, user_id: UUID, confirmation_id: UUID) -> PreviewResponse:
     try:
         state = await load_cart_for_edit(session, user_id, None)
         preview = await load_valid_preview(session, state, confirmation_id)
         if preview.total_paise <= HIGH_VALUE_PAISE or preview.approval_stage != 1:
             raise api_error(409, "APPROVAL_STAGE_INVALID", "This confirmation cannot advance to additional approval")
-        preview.invalidated_at = datetime.now(timezone.utc)
-        replacement = OrderPreview(id=uuid4(), user_id=user_id, cart_id=preview.cart_id,
-                                   cart_version=preview.cart_version, profile_version=preview.profile_version,
-                                   digest=preview.digest, snapshot=preview.snapshot, total_paise=preview.total_paise,
-                                   approval_stage=2, expires_at=preview.expires_at)
-        session.add(replacement)
-        await session.commit()
-        return preview_response(replacement)
+        return await rotate_high_value_preview(session, preview)
     except Exception:
         await session.rollback()
         raise
 
 
-async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUID) -> OrderResponse:
+async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUID, *, advance_high_value: bool = False) -> OrderResponse | PreviewResponse:
     try:
         state = await load_cart_for_edit(session, user_id, None)
         preview = await load_valid_preview(session, state, confirmation_id)
         required_stage = 2 if preview.total_paise > HIGH_VALUE_PAISE else 1
         if preview.approval_stage != required_stage:
+            if advance_high_value and required_stage == 2 and preview.approval_stage == 1:
+                return await rotate_high_value_preview(session, preview)
             raise api_error(409, "ADDITIONAL_APPROVAL_REQUIRED", "Complete the required confirmation stage before placing the order")
 
         summary = PreviewSummary.model_validate(preview.snapshot)
@@ -137,6 +145,86 @@ async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUI
         # and cart reset together. The consumed preview is excluded from invalidation.
         await finish_cart_edit(session, state, {}, ActiveConstraints(), None)
         return response
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def load_owned_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> Order:
+    order = (await session.execute(select(Order).where(Order.id == order_id, Order.user_id == user_id)
+                                   .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    if order is None:
+        raise api_error(404, "ORDER_NOT_FOUND", "Order not found")
+    return order
+
+
+def advance_lifecycle(session: AsyncSession, order: Order, now: datetime) -> None:
+    if order.status in ("CANCELLED", "DELIVERED"):
+        return
+    statuses = [status for status, _ in LIFECYCLE]
+    for status, seconds in LIFECYCLE[statuses.index(order.status) + 1:]:
+        occurred_at = order.placed_at + timedelta(seconds=seconds)
+        if occurred_at > now:
+            break
+        session.add(OrderStatusEvent(order_id=order.id, status=status, occurred_at=occurred_at))
+        order.status = status
+
+
+async def current_order_response(session: AsyncSession, order: Order) -> OrderResponse:
+    events = (await session.scalars(select(OrderStatusEvent).where(OrderStatusEvent.order_id == order.id)
+                                   .order_by(OrderStatusEvent.occurred_at, OrderStatusEvent.status == "CANCELLED"))).all()
+    summary = PreviewSummary.model_validate(order.snapshot)
+    return OrderResponse(order_id=order.id, restaurant_id=order.restaurant_id, status=order.status,
+                         items=summary.items, total_paise=order.total_paise, placed_at=order.placed_at,
+                         eta_minutes=summary.eta_minutes,
+                         timeline=[OrderEvent(status=event.status, occurred_at=event.occurred_at) for event in events])
+
+
+async def track_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> OrderResponse:
+    try:
+        order = await load_owned_order(session, user_id, order_id)
+        advance_lifecycle(session, order, datetime.now(timezone.utc))
+        response = await current_order_response(session, order)
+        await session.commit()
+        return response
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def cancel_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> OrderResponse:
+    try:
+        order = await load_owned_order(session, user_id, order_id)
+        now = datetime.now(timezone.utc)
+        advance_lifecycle(session, order, now)
+        if order.status in ("OUT_FOR_DELIVERY", "DELIVERED"):
+            await session.commit()
+            raise api_error(409, "CANCELLATION_NOT_ALLOWED", "Cancellation closes when the order is out for delivery")
+        if order.status != "CANCELLED":
+            order.status = "CANCELLED"
+            order.cancelled_at = now
+            session.add(OrderStatusEvent(order_id=order.id, status="CANCELLED", occurred_at=now))
+        response = await current_order_response(session, order)
+        await session.commit()
+        return response
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def get_order_history(session: AsyncSession, user_id: UUID, filters: OrderHistoryFilters) -> OrderHistoryResponse:
+    try:
+        total = await session.scalar(select(func.count()).select_from(Order).where(Order.user_id == user_id))
+        orders = (await session.scalars(select(Order).where(Order.user_id == user_id)
+                  .order_by(Order.placed_at.desc(), Order.id.desc()).offset(filters.offset).limit(filters.limit)
+                  .with_for_update().execution_options(populate_existing=True))).all()
+        now = datetime.now(timezone.utc)
+        responses = []
+        for order in orders:
+            advance_lifecycle(session, order, now)
+            responses.append(await current_order_response(session, order))
+        await session.commit()
+        return OrderHistoryResponse(orders=responses, total=total, offset=filters.offset, limit=filters.limit)
     except Exception:
         await session.rollback()
         raise

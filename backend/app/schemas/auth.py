@@ -91,7 +91,7 @@ class LoginRequest(RequestModel):
     password: LoginPassword
 
 
-class ProfilePatch(RequestModel):
+class ProfileChanges(RequestModel):
     city: Name | None = None
     address: Address | None = None
     lat: Latitude | None = None
@@ -102,7 +102,6 @@ class ProfilePatch(RequestModel):
     favorite_cuisines: Cuisines | None = None
     preferred_spice: Spice | None = None
     expected_version: Annotated[int, Field(strict=True, ge=0)] | None = None
-    current_password: LoginPassword | None = None
 
     @model_validator(mode="after")
     def validate_patch(self):
@@ -115,6 +114,10 @@ class ProfilePatch(RequestModel):
         if self.allergens is not None:
             self.allergens = sorted(set(self.allergens))
         return self
+
+
+class ProfilePatch(ProfileChanges):
+    current_password: LoginPassword | None = None
 
 
 class ProfileResponse(BaseModel):

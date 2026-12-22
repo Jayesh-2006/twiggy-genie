@@ -1,13 +1,36 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import Identity, api_error, verify_password
 from app.guardrails import DIET_RANK
-from app.models import UserProfile
-from app.schemas.auth import ProfilePatch, budget_to_paise
+from app.models import UserPreference, UserProfile
+from app.schemas.auth import ProfileChanges, ProfilePatch, ProfileResponse, budget_to_paise
 from app.schemas.cart import CartResponse
+from app.schemas.profile import PreferencesResponse
 from app.services.cart import invalidate_cart_previews, load_cart, summarize_cart
+
+
+def safe_profile(identity: Identity) -> ProfileResponse:
+    user, profile = identity.user, identity.profile
+    return ProfileResponse(
+        user_id=user.id, name=user.name, email=user.email, city=profile.city,
+        address=profile.address, lat=profile.lat, lng=profile.lng, diet=profile.diet,
+        allergens=profile.allergens, budget=None if profile.default_budget_paise is None else profile.default_budget_paise / 100,
+        default_budget_paise=profile.default_budget_paise, favorite_cuisines=profile.favorite_cuisines,
+        preferred_spice=profile.preferred_spice, version=profile.version, updated_at=profile.updated_at,
+    )
+
+
+async def get_preferences(session: AsyncSession, user_id: UUID) -> PreferencesResponse:
+    preferences = await session.get(UserPreference, user_id)
+    if preferences is None:
+        raise api_error(404, "PREFERENCES_NOT_FOUND", "Preferences not found")
+    return PreferencesResponse(learning_enabled=preferences.learning_enabled,
+                               learned_preferences=preferences.learned_preferences if preferences.learning_enabled else {},
+                               orders_analyzed=preferences.orders_analyzed, reset_at=preferences.reset_at,
+                               updated_at=preferences.updated_at)
 
 
 def relaxes_constraints(profile: UserProfile, changes: dict) -> bool:
@@ -21,7 +44,7 @@ def relaxes_constraints(profile: UserProfile, changes: dict) -> bool:
     return False
 
 
-async def update_profile(session: AsyncSession, identity: Identity, form: ProfilePatch) -> tuple[UserProfile, CartResponse]:
+async def update_profile(session: AsyncSession, identity: Identity, form: ProfileChanges) -> tuple[UserProfile, CartResponse]:
     try:
         state = await load_cart(session, identity.user.id, write=True)
         profile = state.profile
@@ -36,6 +59,8 @@ async def update_profile(session: AsyncSession, identity: Identity, form: Profil
             changes.update(lat=None, lng=None)
         changes = {field: value for field, value in changes.items() if value != getattr(profile, field)}
         if relaxes_constraints(profile, changes):
+            if not isinstance(form, ProfilePatch):
+                raise api_error(403, "PROFILE_RELAXATION_REQUIRES_PASSWORD", "Use authenticated profile settings to authorize this relaxation")
             if form.current_password is None or identity.user.password_hash is None:
                 raise api_error(403, "PROFILE_RELAXATION_REQUIRES_PASSWORD", "Confirm the relaxation with your account password")
             if not await verify_password(identity.user.password_hash, form.current_password):

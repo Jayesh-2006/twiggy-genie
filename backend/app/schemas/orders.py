@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.auth import RequestModel
 from app.schemas.cart import CartItemResponse, CartResponse, Version
@@ -62,3 +62,19 @@ class OrderResponse(BaseModel):
     placed_at: datetime
     eta_minutes: int
     timeline: list[OrderEvent]
+
+
+class OrderRequest(RequestModel):
+    order_id: UUID
+
+
+class OrderHistoryFilters(RequestModel):
+    offset: Annotated[int, Field(ge=0)] = 0
+    limit: Annotated[int, Field(ge=1, le=50)] = 20
+
+
+class OrderHistoryResponse(BaseModel):
+    orders: list[OrderResponse]
+    total: int
+    offset: int
+    limit: int

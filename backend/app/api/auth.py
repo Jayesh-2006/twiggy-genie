@@ -13,26 +13,11 @@ from app.schemas.auth import (
     AuthResponse, EvalTokenRequest, LoginRequest, ProfilePatch, ProfileResponse,
     SignupRequest, TokenResponse, budget_to_paise,
 )
-from app.schemas.cart import CartResponse
 from app.schemas.common import ApiErrorResponse
-from app.services.profile import update_profile
+from app.schemas.profile import PreferencesResponse, ProfileUpdateResponse
+from app.services.profile import get_preferences, safe_profile, update_profile
 
 router = APIRouter(prefix="/api", tags=["authentication and profile"])
-
-
-class ProfileUpdateResponse(ProfileResponse):
-    cart: CartResponse
-
-
-def safe_profile(identity: Identity) -> ProfileResponse:
-    user, profile = identity.user, identity.profile
-    return ProfileResponse(
-        user_id=user.id, name=user.name, email=user.email, city=profile.city,
-        address=profile.address, lat=profile.lat, lng=profile.lng, diet=profile.diet,
-        allergens=profile.allergens, budget=None if profile.default_budget_paise is None else profile.default_budget_paise / 100,
-        default_budget_paise=profile.default_budget_paise, favorite_cuisines=profile.favorite_cuisines,
-        preferred_spice=profile.preferred_spice, version=profile.version, updated_at=profile.updated_at,
-    )
 
 
 async def create_identity(
@@ -107,3 +92,8 @@ async def get_profile(identity: CurrentIdentity):
 async def patch_profile(form: ProfilePatch, identity: CurrentIdentity, session: Session):
     profile, cart = await update_profile(session, identity, form)
     return ProfileUpdateResponse(**safe_profile(Identity(user=identity.user, profile=profile)).model_dump(), cart=cart)
+
+
+@router.get("/preferences", response_model=PreferencesResponse, responses={401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse}})
+async def preferences(identity: CurrentIdentity, session: Session):
+    return await get_preferences(session, identity.user.id)
