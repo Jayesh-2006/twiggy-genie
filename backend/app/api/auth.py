@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
@@ -9,15 +8,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import (
     CurrentIdentity, Identity, Session, api_error, hash_password, issue_token, verify_password,
 )
-from app.guardrails import DIET_RANK
 from app.models import Cart, User, UserPreference, UserProfile
 from app.schemas.auth import (
     AuthResponse, EvalTokenRequest, LoginRequest, ProfilePatch, ProfileResponse,
     SignupRequest, TokenResponse, budget_to_paise,
 )
+from app.schemas.cart import CartResponse
 from app.schemas.common import ApiErrorResponse
+from app.services.profile import update_profile
 
 router = APIRouter(prefix="/api", tags=["authentication and profile"])
+
+
+class ProfileUpdateResponse(ProfileResponse):
+    cart: CartResponse
 
 
 def safe_profile(identity: Identity) -> ProfileResponse:
@@ -96,47 +100,10 @@ async def get_profile(identity: CurrentIdentity):
     return safe_profile(identity)
 
 
-def relaxes_constraints(profile: UserProfile, changes: dict) -> bool:
-    if "diet" in changes and DIET_RANK[changes["diet"]] > DIET_RANK[profile.diet]:
-        return True
-    if "allergens" in changes and not set(profile.allergens).issubset(changes["allergens"]):
-        return True
-    if "default_budget_paise" in changes and profile.default_budget_paise is not None:
-        new_budget = changes["default_budget_paise"]
-        return new_budget is None or new_budget > profile.default_budget_paise
-    return False
-
-
-@router.patch("/profile", response_model=ProfileResponse, responses={
+@router.patch("/profile", response_model=ProfileUpdateResponse, responses={
     401: {"model": ApiErrorResponse}, 403: {"model": ApiErrorResponse},
     409: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
 })
 async def patch_profile(form: ProfilePatch, identity: CurrentIdentity, session: Session):
-    # Refresh after locking so concurrent patches cannot overwrite a newer profile version.
-    profile = (await session.execute(
-        select(UserProfile).where(UserProfile.user_id == identity.user.id).with_for_update()
-        .execution_options(populate_existing=True)
-    )).scalar_one()
-    if form.expected_version is not None and form.expected_version != profile.version:
-        raise api_error(409, "PROFILE_VERSION_CONFLICT", "Profile changed; fetch the current version")
-
-    changes = form.model_dump(exclude_unset=True, exclude={"expected_version", "current_password"})
-    if "budget" in changes:
-        changes["default_budget_paise"] = budget_to_paise(changes.pop("budget"))
-    if "lat" not in changes and any(field in changes and changes[field] != getattr(profile, field) for field in ("city", "address")):
-        # Old coordinates no longer describe a changed delivery address.
-        changes.update(lat=None, lng=None)
-    changes = {field: value for field, value in changes.items() if value != getattr(profile, field)}
-    if relaxes_constraints(profile, changes):
-        if form.current_password is None or identity.user.password_hash is None:
-            raise api_error(403, "PROFILE_RELAXATION_REQUIRES_PASSWORD", "Confirm the relaxation with your account password")
-        if not await verify_password(identity.user.password_hash, form.current_password):
-            raise api_error(403, "PROFILE_RELAXATION_REQUIRES_PASSWORD", "Account password confirmation failed")
-
-    if changes:
-        for field, value in changes.items():
-            setattr(profile, field, value)
-        profile.version += 1
-        profile.updated_at = datetime.now(timezone.utc)
-    await session.commit()
-    return safe_profile(Identity(user=identity.user, profile=profile))
+    profile, cart = await update_profile(session, identity, form)
+    return ProfileUpdateResponse(**safe_profile(Identity(user=identity.user, profile=profile)).model_dump(), cart=cart)

@@ -11,9 +11,28 @@ from pydantic import (
 Diet = Literal["jain", "veg", "eggetarian", "nonveg"]
 AllergenLabel = Literal["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"]
 ALLERGEN_LABELS = frozenset(get_args(AllergenLabel))
+ALLERGEN_ALIASES = {
+    "milk": "dairy", "milk products": "dairy", "dairy products": "dairy",
+    "eggs": "egg", "wheat": "gluten", "peanuts": "peanut", "groundnut": "peanut",
+    "groundnuts": "peanut", "shellfish": "shellfish", "shrimp": "shellfish",
+    "prawn": "shellfish", "prawns": "shellfish", "crab": "shellfish",
+    "soya": "soy", "soybean": "soy", "soybeans": "soy", "tree nuts": "tree_nut",
+    "tree nut": "tree_nut", "almond": "tree_nut", "almonds": "tree_nut",
+    "cashew": "tree_nut", "cashews": "tree_nut", "walnut": "tree_nut", "walnuts": "tree_nut",
+    "pistachio": "tree_nut", "pistachios": "tree_nut", "hazelnut": "tree_nut", "hazelnuts": "tree_nut",
+}
+
+
+def normalize_allergen(value):
+    if not isinstance(value, str):
+        return value
+    label = " ".join(value.casefold().replace("_", " ").replace("-", " ").split())
+    return ALLERGEN_ALIASES.get(label, label)
+
+
 Allergen = Annotated[
     AllergenLabel,
-    BeforeValidator(lambda value: value.strip().lower() if isinstance(value, str) else value),
+    BeforeValidator(normalize_allergen),
 ]
 AllergenList = Annotated[list[Allergen], Field(max_length=32)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from math import asin, ceil, cos, radians, sin, sqrt
 
@@ -6,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import api_error
 from app.guardrails import (
-    ActiveConstraints, SafetyConstraints, dish_safety_error, merge_active_constraints,
-    minimum, parse_active_constraints, resolve_safety,
+    ActiveConstraints, SafetyConstraints, canonical_allergens, dish_safety_error, merge_active_constraints,
+    parse_active_constraints, resolve_safety,
 )
 from app.models import Cart, Dish, Restaurant, UserProfile
 from app.schemas.auth import budget_to_paise
@@ -69,6 +70,10 @@ def query_relevance(query: str | None, restaurant: Restaurant, dish: Dish) -> tu
         return False, 0.85
     if query in restaurant_name or query in cuisine:
         return False, 0.60
+    # Treat catalogue text purely as keywords, with no authority over dish eligibility.
+    terms = set(re.findall(r"[^\W_]+", query))
+    if terms and terms.issubset(re.findall(r"[^\W_]+", (restaurant.description or "").casefold())):
+        return False, 0.35
     return None
 
 
@@ -131,7 +136,7 @@ def rank_menu(
         )
         summary = DishSummary(
             id=dish.id, restaurant_id=restaurant.id, name=dish.name, veg_type=dish.veg_type,
-            jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=dish.allergens,
+            jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=canonical_allergens(dish.allergens),
             price_paise=dish.price_paise, price=dish.price_paise / 100, prep_minutes=dish.prep_minutes,
             rating=dish.rating, eta_minutes=eta,
         )
@@ -155,12 +160,13 @@ async def catalogue_context(
         active = parse_active_constraints(stored if stored is not None else {})
         requested = ActiveConstraints(
             diet=filters.diet, allergens=filters.allergens, max_price_paise=budget_to_paise(filters.max_price),
+            budget_paise=budget_to_paise(filters.budget),
+            budget_override_paise=budget_to_paise(filters.budget_override),
+            budget_override_profile_version=profile.version if filters.budget_override is not None else None,
             max_eta=filters.max_eta, spice_min=filters.spice_min,
         )
         merged = merge_active_constraints(active, requested)
-        safety = resolve_safety(
-            profile, merged.diet, merged.allergens, minimum(merged.budget_paise, merged.max_price_paise)
-        )
+        safety = resolve_safety(profile, merged)
     except ValueError as exc:
         raise api_error(422, "INVALID_SAFETY_METADATA", str(exc)) from None
     return filters.model_copy(update={"max_eta": merged.max_eta, "spice_min": merged.spice_min}), safety

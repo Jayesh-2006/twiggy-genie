@@ -3,9 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.auth import CurrentIdentity, Session
-from app.schemas.cart import AddCartItem, CartResponse, SetCartItem
+from app.schemas.cart import AddCartItem, CartResponse, ReplaceCart, SetCartItem, SwapCartItem
 from app.schemas.common import ApiErrorResponse
-from app.services.cart import add_to_cart, remove_cart_item, set_cart_item, view_cart
+from app.services.cart import add_to_cart, clear_cart, remove_cart_item, replace_cart, set_cart_item, swap_cart_item, view_cart
 
 router = APIRouter(prefix="/api/cart", tags=["cart"], responses={
     401: {"model": ApiErrorResponse}, 409: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse},
@@ -15,6 +15,21 @@ router = APIRouter(prefix="/api/cart", tags=["cart"], responses={
 @router.get("", response_model=CartResponse)
 async def get_cart(identity: CurrentIdentity, session: Session):
     return await view_cart(session, identity.user.id)
+
+
+@router.delete("", response_model=CartResponse)
+async def clear(identity: CurrentIdentity, session: Session, expected_version: Annotated[int | None, Query(ge=0)] = None):
+    return await clear_cart(session, identity.user.id, expected_version)
+
+
+@router.post("/swap", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})
+async def swap(form: SwapCartItem, identity: CurrentIdentity, session: Session):
+    return await swap_cart_item(session, identity.user.id, form)
+
+
+@router.post("/replace", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})
+async def replace(form: ReplaceCart, identity: CurrentIdentity, session: Session):
+    return await replace_cart(session, identity.user.id, form)
 
 
 @router.post("/items", response_model=CartResponse, responses={404: {"model": ApiErrorResponse}})

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.guardrails import ActiveConstraints
 from app.schemas.auth import AllergenList, Budget, Diet, RequestModel, budget_to_paise
@@ -16,14 +16,19 @@ class CartConstraintRequest(RequestModel):
     diet: Diet | None = None
     allergens: AllergenList = Field(default_factory=list)
     budget: Budget | None = None
+    budget_override: Budget | None = Field(
+        default=None, description="Replace the saved default for this cart in INR only when explicitly requested by the user; hard request caps still apply."
+    )
     max_price: Budget | None = None
     max_eta: Annotated[int, Field(strict=True, ge=0)] | None = None
     spice_min: Annotated[int, Field(strict=True, ge=0, le=5)] | None = None
 
-    def as_active(self) -> ActiveConstraints:
+    def as_active(self, profile_version: int) -> ActiveConstraints:
         return ActiveConstraints(
             diet=self.diet, allergens=self.allergens,
             budget_paise=budget_to_paise(self.budget), max_price_paise=budget_to_paise(self.max_price),
+            budget_override_paise=budget_to_paise(self.budget_override),
+            budget_override_profile_version=profile_version if self.budget_override is not None else None,
             max_eta=self.max_eta, spice_min=self.spice_min,
         )
 
@@ -39,6 +44,37 @@ class SetCartItem(RequestModel):
     quantity: Annotated[int, Field(strict=True, ge=0, le=MAX_QUANTITY)]
     expected_version: Version | None = None
     constraints: CartConstraintRequest | None = None
+
+
+class SwapCartItem(RequestModel):
+    old_dish_id: DishId
+    new_dish_id: DishId
+    quantity: Annotated[int, Field(strict=True, ge=1, le=MAX_QUANTITY)] | None = None
+    expected_version: Version | None = None
+    constraints: CartConstraintRequest | None = None
+
+    @model_validator(mode="after")
+    def distinct_dishes(self):
+        if self.old_dish_id == self.new_dish_id:
+            raise ValueError("Swap requires two different dishes")
+        return self
+
+
+class ReplacementItem(RequestModel):
+    dish_id: DishId
+    quantity: Annotated[int, Field(strict=True, ge=1, le=MAX_QUANTITY)] = 1
+
+
+class ReplaceCart(RequestModel):
+    items: Annotated[list[ReplacementItem], Field(min_length=1, max_length=100)]
+    expected_version: Version
+    constraints: CartConstraintRequest | None = None
+
+    @model_validator(mode="after")
+    def distinct_dishes(self):
+        if len({item.dish_id for item in self.items}) != len(self.items):
+            raise ValueError("Replacement dishes must be distinct")
+        return self
 
 
 class CartItemResponse(BaseModel):

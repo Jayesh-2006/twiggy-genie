@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.models import Dish, Restaurant, UserProfile
-from app.schemas.auth import ALLERGEN_LABELS, AllergenList, Diet
+from app.schemas.auth import ALLERGEN_LABELS, AllergenList, Diet, normalize_allergen
 
 DIET_RANK = {"jain": 0, "veg": 1, "eggetarian": 2, "nonveg": 3}
 VEG_TYPES = {"veg", "egg", "nonveg"}
@@ -18,9 +18,17 @@ class ActiveConstraints(BaseModel):
     diet: Diet | None = None
     allergens: AllergenList = Field(default_factory=list)
     budget_paise: Annotated[int, Field(strict=True, ge=0, le=MAX_PAISE)] | None = None
+    budget_override_paise: Annotated[int, Field(strict=True, ge=0, le=MAX_PAISE)] | None = None
+    budget_override_profile_version: Annotated[int, Field(strict=True, ge=0)] | None = None
     max_price_paise: Annotated[int, Field(strict=True, ge=0, le=MAX_PAISE)] | None = None
     max_eta: Annotated[int, Field(strict=True, ge=0)] | None = None
     spice_min: Annotated[int, Field(strict=True, ge=0, le=5)] | None = None
+
+    @model_validator(mode="after")
+    def validate_override(self):
+        if (self.budget_override_paise is None) != (self.budget_override_profile_version is None):
+            raise ValueError("Budget override must be bound to a profile version")
+        return self
 
 
 def minimum(*values: int | None) -> int | None:
@@ -37,10 +45,17 @@ def parse_active_constraints(value: dict) -> ActiveConstraints:
 def merge_active_constraints(existing: ActiveConstraints, requested: ActiveConstraints) -> ActiveConstraints:
     diets = [diet for diet in (existing.diet, requested.diet) if diet is not None]
     spices = [spice for spice in (existing.spice_min, requested.spice_min) if spice is not None]
+    override = existing.budget_override_paise
+    override_version = existing.budget_override_profile_version
+    if requested.budget_override_paise is not None:
+        override = requested.budget_override_paise
+        override_version = requested.budget_override_profile_version
     return ActiveConstraints(
         diet=min(diets, key=DIET_RANK.__getitem__) if diets else None,
         allergens=sorted(set(existing.allergens) | set(requested.allergens)),
         budget_paise=minimum(existing.budget_paise, requested.budget_paise),
+        budget_override_paise=override,
+        budget_override_profile_version=override_version,
         max_price_paise=minimum(existing.max_price_paise, requested.max_price_paise),
         max_eta=minimum(existing.max_eta, requested.max_eta),
         spice_min=max(spices, default=None),
@@ -54,22 +69,34 @@ class SafetyConstraints:
     max_price_paise: int | None
 
 
-def valid_allergen_metadata(labels: list[str]) -> bool:
-    return isinstance(labels, list) and all(isinstance(label, str) and label in ALLERGEN_LABELS for label in labels)
+def canonical_allergens(labels: list[str]) -> list[str] | None:
+    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
+        return None
+    normalized = {normalize_allergen(label) for label in labels}
+    if not normalized.issubset(ALLERGEN_LABELS):
+        return None
+    return sorted(normalized)
 
 
-def resolve_safety(
-    profile: UserProfile, requested_diet: Diet | None, requested_allergens: list[str],
-    request_price_paise: int | None,
-) -> SafetyConstraints:
-    if profile.diet not in DIET_RANK or not valid_allergen_metadata(profile.allergens):
+def effective_budget(profile: UserProfile, active: ActiveConstraints) -> int | None:
+    default = profile.default_budget_paise
+    if active.budget_override_paise is not None and active.budget_override_profile_version == profile.version:
+        default = active.budget_override_paise
+    # A stale override can still limit spend, but cannot relax the current profile.
+    return minimum(default, active.budget_override_paise, active.budget_paise)
+
+
+def resolve_safety(profile: UserProfile, active: ActiveConstraints) -> SafetyConstraints:
+    profile_allergens = canonical_allergens(profile.allergens)
+    if profile.diet not in DIET_RANK or profile_allergens is None:
         raise ValueError("Profile contains unsupported dietary or allergen metadata")
-    if not valid_allergen_metadata(requested_allergens):
+    requested_allergens = canonical_allergens(active.allergens)
+    if requested_allergens is None:
         raise ValueError("Request contains unsupported allergen metadata")
-    diet = min(profile.diet, requested_diet or profile.diet, key=DIET_RANK.__getitem__)
-    allergens = tuple(sorted(set(profile.allergens) | set(requested_allergens)))
+    diet = min(profile.diet, active.diet or profile.diet, key=DIET_RANK.__getitem__)
+    allergens = tuple(sorted(set(profile_allergens) | set(requested_allergens)))
     return SafetyConstraints(
-        diet=diet, allergens=allergens, max_price_paise=minimum(profile.default_budget_paise, request_price_paise)
+        diet=diet, allergens=allergens, max_price_paise=minimum(effective_budget(profile, active), active.max_price_paise)
     )
 
 
@@ -84,7 +111,8 @@ def dish_safety_error(dish: Dish, restaurant: Restaurant, constraints: SafetyCon
         return "DIET_VIOLATION"
     if constraints.diet == "eggetarian" and dish.veg_type == "nonveg":
         return "DIET_VIOLATION"
-    if not valid_allergen_metadata(dish.allergens) or set(dish.allergens).intersection(constraints.allergens):
+    allergens = canonical_allergens(dish.allergens)
+    if allergens is None or set(allergens).intersection(constraints.allergens):
         return "ALLERGEN_VIOLATION"
     if constraints.max_price_paise is not None and dish.price_paise > constraints.max_price_paise:
         return "BUDGET_EXCEEDED"

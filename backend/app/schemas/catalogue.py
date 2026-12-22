@@ -15,6 +15,10 @@ class CatalogueFilters(RequestModel):
     diet: Diet | None = None
     allergens: AllergenList = Field(default_factory=list)
     max_price: Budget | None = None
+    budget: Budget | None = Field(default=None, description="Hard request budget in INR; catalogue filtering applies it per dish.")
+    budget_override: Budget | None = Field(
+        default=None, description="Replace the saved default for this search in INR only when explicitly requested by the user; hard request caps still apply."
+    )
     min_rating: Annotated[float, Field(ge=0, le=5)] | None = None
     max_eta: Annotated[int, Field(ge=0)] | None = None
     spice_min: Annotated[int, Field(ge=0, le=5)] | None = None
