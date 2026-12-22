@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 from app.api.auth import router as auth_router
 from app.api.cart import router as cart_router
 from app.api.catalogue import router as catalogue_router
+from app.api.orders import router as orders_router
 from app.config import Settings
 from app.db.session import make_engine, make_session_factory
 from app.mcp import create_mcp
@@ -37,6 +38,7 @@ app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(catalogue_router)
 app.include_router(cart_router)
+app.include_router(orders_router)
 mcp_server, mcp_endpoint = create_mcp(app)
 # Bind the exact public path without a trailing-slash mount redirect.
 app.add_route("/mcp", mcp_endpoint, methods=["POST", "GET", "DELETE"], name="mcp")

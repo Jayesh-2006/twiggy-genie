@@ -4,7 +4,7 @@ Build minimal professional responsive React + Vite + TypeScript + Tailwind. Reac
 
 ## Implemented API baseline
 
-The machine-readable source for frontend request and response types is `docs/FRONTEND_API_SCHEMA.json`, the verified local OpenAPI 3.1 snapshot from actual `GET /openapi.json`. It contains 13 paths and 16 operations. The snapshot covers implemented REST endpoints. Pending endpoints below have provisional contracts for mocks. Regenerate the snapshot from the live API after contract changes.
+The machine-readable source for frontend request and response types is `docs/FRONTEND_API_SCHEMA.json`, the verified local OpenAPI 3.1 snapshot from actual `GET /openapi.json`. It contains 16 paths and 19 operations. The snapshot covers implemented REST endpoints. Pending endpoints below have provisional contracts for mocks. Regenerate the snapshot from the live API after contract changes.
 
 Local API origin: `http://127.0.0.1:8000`. Use a configured API origin; for local browser integration a Vite dev proxy can avoid cross-origin requests while backend deployment CORS configuration is pending. Keep access tokens in memory where possible; send `Authorization: Bearer <token>` on protected routes. No credentials in URL, logging or mock fixtures. Send JSON with `Content-Type: application/json` for bodies.
 
@@ -26,6 +26,9 @@ Local API origin: `http://127.0.0.1:8000`. Use a configured API origin; for loca
 | POST `/api/cart/swap` | bearer + `SwapCartItem` | 200 `CartResponse` |
 | POST `/api/cart/replace` | bearer + `ReplaceCart` | 200 `CartResponse` |
 | DELETE `/api/cart` | bearer + optional `expected_version` query | 200 `CartResponse` |
+| POST `/api/orders/preview` | bearer + optional `PreviewRequest` | 200 `PreviewResponse` |
+| POST `/api/orders/preview/approve` | bearer + `ConfirmationRequest` | 200 `PreviewResponse` |
+| POST `/api/orders` | bearer + `ConfirmationRequest` | 201 `OrderResponse` |
 
 ### Integration rules
 
@@ -41,8 +44,6 @@ These endpoints are planned and their request and response shapes are provisiona
 
 | Planned operation | Provisional mock request/response |
 |---|---|
-| POST `/api/orders/preview` | preview current cart → `{confirmation_id,expires_at,cart_version,summary,requires_additional_approval,approval_stage}` |
-| POST `/api/orders` | `{confirmation_id}` → Order or second-approval requirement (approval protocol pending) |
 | GET `/api/orders`, GET `/api/orders/{id}` | history/detail, order shape below, pagination pending |
 | POST `/api/orders/{id}/cancel` | cancel request → Order or typed rejection |
 | GET `/api/orders/{id}/events` | authenticated SSE order changes, terminal close |
@@ -50,7 +51,7 @@ These endpoints are planned and their request and response shapes are provisiona
 | POST `/api/chat` | `{conversation_id?,message}` → authenticated SSE (proposal below) |
 | GET `/api/conversations/{id}` | resume conversation; exact message/state shape pending |
 
-Use provisional Order shape `{order_id,status,items,total_paise,placed_at,eta_minutes,timeline}`; statuses PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED. Preview summary is server-owned structured content; show exact items, total and expiry. UI can mock a second explicit approval state above ₹2,000; do not freeze a second-stage endpoint, token format or approval boolean until the backend approval capability contract is finalized. No placement on preview. Preview issuance, high-value approval, preferences, order/cancellation and Genie streaming remain pending.
+OrderResponse is `{order_id,restaurant_id,status,items,total_paise,placed_at,eta_minutes,timeline}`; statuses PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED. Preview summary is server-owned structured content; show exact items, total and expiry. Preview issuance returns a five-minute UUID capability and a structured summary with delivery details, cart/profile versions, current items and total. For totals above ₹2,000, after the initial explicit confirmation, POST /api/orders/preview/approve with the stage-1 confirmation_id. Replace the displayed ID with the returned stage-2 ID and original expiry, show the high-value warning, and wait for a separate explicit final confirmation. For totals at or below ₹2,000, use the initial stage-1 ID for ordinary checkout. No order is placed by preview issuance or advancement. POST /api/orders with the active confirmation_id after the required final user consent returns 201 with immutable items, integer total and initial PLACED timeline event. On success clear the pending capability and refresh the cart; it has been reset atomically. High-value stage 1 returns 409 ADDITIONAL_APPROVAL_REQUIRED, requiring advancement through the approval endpoint. Stale, expired, and consumed confirmations return 409; request a new preview after reviewing the current cart. History, lifecycle/cancellation, preferences and Genie streaming remain pending.
 
 ## Screens
 - Signup/login: name/email/password, city/address, diet, allergens, budget, optional spice/cuisines. Handle auth errors.
