@@ -17,11 +17,11 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.auth import Identity, authenticate_token, bearer, unauthorized
 from app.models import User, UserProfile
 from app.schemas.auth import ProfileChanges, ProfileResponse, RequestModel
-from app.schemas.cart import AddCartItem, CartResponse, DishId, ReplaceCart, SetCartItem, SwapCartItem, Version
+from app.schemas.cart import AddCartItem, CartBudgetRequest, CartResponse, DishId, ReplaceCart, SetCartItem, SwapCartItem, Version
 from app.schemas.catalogue import MenuFilters, MenuResponse, SearchFilters, SearchResponse
 from app.schemas.orders import ConfirmationRequest, OrderHistoryFilters, OrderHistoryResponse, OrderRequest, OrderResponse, PreviewRequest, PreviewResponse
 from app.schemas.profile import PreferencesResponse, ProfileUpdateResponse
-from app.services.cart import add_to_cart, clear_cart, replace_cart, set_cart_item, swap_cart_item, view_cart
+from app.services.cart import add_to_cart, clear_cart, replace_cart, set_cart_budget, set_cart_item, swap_cart_item, view_cart
 from app.services.catalogue import get_menu, search_restaurants
 from app.services.orders import cancel_order, get_order_history, place_order, preview_order, track_order
 from app.services.preferences import get_preferences
@@ -95,25 +95,29 @@ def create_mcp(app: FastAPI) -> tuple[Server, ASGIApp]:
     tools = [
         types.Tool(
             name="search_restaurants",
-            description="Search eligible restaurant/dish matches. City defaults to your profile; prices in INR and ETA in minutes. Saved diet, allergies, and active cart constraints are enforced.",
+            description="Find eligible dishes grouped by restaurant across a city. Each result includes a ranked dish preview, price, ETA, and eligible dish count. Use optional query and filters, or browse without a query. Offset and limit page through restaurants. City defaults to your profile; saved and active cart constraints apply.",
             inputSchema=SearchFilters.model_json_schema(),
             outputSchema=SearchResponse.model_json_schema(mode="serialization"),
             annotations=read_only,
         ),
         types.Tool(
             name="get_menu",
-            description="Retrieve the eligible paginated menu for an existing restaurant ID. Saved diet, allergies, budget and active cart constraints are enforced.",
+            description="Retrieve eligible dishes at a known restaurant ID, optionally filtered by dish query, price, diet, allergens or ETA. Offset and limit page through dishes. Saved and active cart constraints apply.",
             inputSchema=MenuToolArguments.model_json_schema(),
             outputSchema=MenuResponse.model_json_schema(mode="serialization"),
             annotations=read_only,
         ),
         types.Tool(
-            name="add_to_cart", description="Increment an eligible dish quantity. Request budget and price amounts are INR; totals are integer paise. Supply the current cart version for dependent edits. Never retry an increment blindly.",
+            name="add_to_cart", description="Increment an eligible dish quantity at the cart's restaurant. Check the current cart and resolve any restaurant conflict before editing. Request budget and price amounts are INR; totals are integer paise. Supply the current cart version for dependent edits. Never retry an increment blindly.",
             inputSchema=AddCartItem.model_json_schema(), outputSchema=CartResponse.model_json_schema(mode="serialization"), annotations=mutation,
         ),
         types.Tool(
             name="view_cart", description="View your current shared cart, effective constraints, versions and violations.",
             inputSchema=RequestModel.model_json_schema(), outputSchema=CartResponse.model_json_schema(mode="serialization"), annotations=read_only,
+        ),
+        types.Tool(
+            name="set_cart_budget", description="Set or revise the temporary whole-cart cap in INR, or pass null to remove it. Does not change the saved profile budget or items. Use only on explicit request.",
+            inputSchema=CartBudgetRequest.model_json_schema(), outputSchema=CartResponse.model_json_schema(mode="serialization"), annotations=mutation,
         ),
         types.Tool(
             name="preview_order", description="Preview the current eligible cart. Show exact items, total and expiry and wait for explicit user confirmation. A preview never places an order.",
@@ -172,7 +176,7 @@ def create_mcp(app: FastAPI) -> tuple[Server, ASGIApp]:
         "place_order": ConfirmationRequest, "track_order": OrderRequest, "cancel_order": OrderRequest,
         "update_cart_item": UpdateCartArguments, "swap_cart_item": SwapCartItem,
         "clear_cart": ClearCartArguments, "replace_cart": ReplaceCart,
-        "get_profile": RequestModel, "update_profile": ProfileChanges,
+        "get_profile": RequestModel, "update_profile": ProfileChanges, "set_cart_budget": CartBudgetRequest,
         "get_preferences": RequestModel, "get_order_history": OrderHistoryFilters,
     }
 
@@ -206,6 +210,8 @@ def create_mcp(app: FastAPI) -> tuple[Server, ASGIApp]:
                         result = await add_to_cart(session, subject, form)
                     case "view_cart":
                         result = await view_cart(session, subject)
+                    case "set_cart_budget":
+                        result = await set_cart_budget(session, subject, form)
                     case "preview_order":
                         result = await preview_order(session, subject, form.expected_version)
                     case "place_order":

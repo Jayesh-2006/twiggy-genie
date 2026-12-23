@@ -85,15 +85,15 @@ def preference_score(profile: UserProfile, restaurant: Restaurant, dish: Dish, l
         scores.append(float(normalized(restaurant.cuisine) in favorites))
     if profile.preferred_spice is not None:
         scores.append(1 - abs(profile.preferred_spice - dish.spice_level) / 5)
-    if scores:
-        return sum(scores) / len(scores)
     if learned:
         for field, key, value in (("favorite_cuisines", "cuisine", restaurant.cuisine),
                                   ("favorite_restaurants", "restaurant_id", restaurant.id),
                                   ("favorite_dishes", "dish_id", dish.id)):
+            if field == "favorite_cuisines" and profile.favorite_cuisines:
+                continue
             if entries := learned.get(field):
                 scores.append(next((entry["score"] for entry in entries if entry[key] == value), 0.0))
-        if learned.get("preferred_spice") is not None:
+        if profile.preferred_spice is None and learned.get("preferred_spice") is not None:
             scores.append(1 - abs(learned["preferred_spice"] - dish.spice_level) / 5)
     return sum(scores) / len(scores) if scores else 0.5
 

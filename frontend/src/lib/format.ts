@@ -172,6 +172,7 @@ export function humanizeToolName(name: string): string {
     search_restaurants: 'Searching matching restaurants',
     get_menu: 'Reading restaurant menu',
     add_to_cart: 'Adding item to cart',
+    set_cart_budget: 'Updating temporary cart budget',
     update_cart_item: 'Updating item quantity',
     swap_cart_item: 'Swapping item in cart',
     clear_cart: 'Clearing your cart',

@@ -77,6 +77,7 @@ export const MCP_TOOLS: McpToolDoc[] = [
   { name: 'get_menu', category: 'read', description: 'Retrieve the paginated eligible menu for a restaurant ID.' },
   { name: 'add_to_cart', category: 'mutation', description: 'Increment an eligible dish quantity in the shared cart with version checks.' },
   { name: 'view_cart', category: 'read', description: 'Read the authoritative shared cart, versions, effective constraints, and violations.' },
+  { name: 'set_cart_budget', category: 'mutation', description: 'Set or revise the temporary whole-cart cap in INR, or pass null to remove it. Does not change the saved profile budget or items. Use only on explicit request.' },
   { name: 'preview_order', category: 'mutation', description: 'Create a 5-minute checkout preview snapshot without placing an order.' },
   { name: 'place_order', category: 'destructive', description: 'Consume an active confirmation ID; totals above ₹2,000 advance to stage-2 approval first.' },
   { name: 'track_order', category: 'read', description: 'Retrieve current status and lifecycle timeline for an owned order.' },

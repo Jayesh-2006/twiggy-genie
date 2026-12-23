@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     jwt_issuer: str = Field(default="twiggy-genie", min_length=1)
     jwt_audience: str = Field(default="twiggy-genie-api", min_length=1)
     genie_provider: str = "google"
-    genie_model: str = "gemini-3.5-flash-lite"
+    genie_model: str = "gemini-3.1-flash-lite"
     gemini_api_key: SecretStr | None = None
     genie_max_output_tokens: int = 2048
     genie_timeout_seconds: int = 20

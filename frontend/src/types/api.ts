@@ -322,6 +322,11 @@ export interface ReplaceCart {
   constraints?: CartConstraintRequest | null
 }
 
+export interface CartBudgetRequest {
+  budget: number | string | null
+  expected_version: number
+}
+
 export interface PreviewRequest {
   expected_version?: number | null
 }

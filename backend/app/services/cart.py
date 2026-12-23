@@ -12,10 +12,11 @@ from app.guardrails import (
 )
 from app.models import Cart, CartItem, Dish, OrderPreview, Restaurant, UserProfile
 from app.schemas.cart import (
-    MAX_QUANTITY, AddCartItem, CartConstraintRequest, CartItemResponse, CartResponse,
+    MAX_QUANTITY, AddCartItem, CartBudgetRequest, CartConstraintRequest, CartItemResponse, CartResponse,
     CartRestaurant, CartViolation, ReplaceCart, SetCartItem, SwapCartItem,
 )
 from app.services.catalogue import delivery_origin, estimate_eta_minutes, haversine_km
+from app.schemas.auth import budget_to_paise
 
 
 @dataclass(frozen=True)
@@ -176,15 +177,16 @@ async def load_cart_for_edit(session: AsyncSession, user_id: UUID, expected_vers
 
 async def finish_cart_edit(
     session: AsyncSession, state: CartState, proposed: dict[str, CartLine],
-    active: ActiveConstraints, restaurant_id: str | None, *, repairing: bool = False,
+    active: ActiveConstraints, restaurant_id: str | None, *, repairing: bool = False, budget_edit: bool = False,
 ) -> CartResponse:
     cart = state.cart
     if not proposed:
         restaurant_id = None
-        active = ActiveConstraints()
+        if not budget_edit:
+            active = ActiveConstraints()
     changed = proposed != state.lines or active != state.active or restaurant_id != cart.restaurant_id
     response = await summarize_cart(session, state, proposed, active, restaurant_id, cart.version + int(changed))
-    if changed and not response.is_valid and not (repairing and active == state.active):
+    if changed and not response.is_valid and not budget_edit and not (repairing and active == state.active):
         violation = response.violations[0]
         status = 409 if violation.code in ("CART_RESTAURANT_CONFLICT", "RESTAURANT_CLOSED") else 422
         raise api_error(status, violation.code, violation.message, {
@@ -289,6 +291,22 @@ async def clear_cart(session: AsyncSession, user_id: UUID, expected_version: int
     try:
         state = await load_cart_for_edit(session, user_id, expected_version)
         return await finish_cart_edit(session, state, {}, ActiveConstraints(), None)
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def set_cart_budget(session: AsyncSession, user_id: UUID, request: CartBudgetRequest) -> CartResponse:
+    try:
+        state = await load_cart_for_edit(session, user_id, request.expected_version)
+        active = state.active.model_copy(update={
+            "budget_paise": budget_to_paise(request.budget),
+            "budget_override_paise": None,
+            "budget_override_profile_version": None,
+        })
+        # Budget-only edits retain all items, even when the new cap makes them invalid.
+        return await finish_cart_edit(session, state, state.lines, active,
+                                      state.cart.restaurant_id, budget_edit=True)
     except Exception:
         await session.rollback()
         raise

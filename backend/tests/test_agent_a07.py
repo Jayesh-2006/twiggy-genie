@@ -1,173 +1,165 @@
-"""Focused regressions for the manual Genie/cart integration findings."""
+"""Focused regressions for the simplified Genie turn executor."""
 import unittest
-import json
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage
 from mcp import types
-from app.agent.checkout import checkout_requested
-from app.agent.context import TurnContext, explicit_constraints
+
+from app.agent.context import TurnContext
 from app.agent.executor import TurnTrace, prepare_tool, run_graph
-from app.schemas.cart import AddCartItem, CartItemResponse, CartResponse, SetCartItem
+from app.schemas.cart import CartResponse, CartItemResponse, AddCartItem
 
 
-def context(message, prior=None, version=0):
-    turn = TurnContext(message, prior or {})
-    cart = CartResponse(id=uuid4(), version=version, profile_version=0, restaurant_id=None,
-                        restaurant=None, items=[], total_paise=0, total=0, eta_minutes=None,
-                        eta_basis=None, distance_km=None, constraints={"diet": "nonveg"},
-                        active_constraints={}, is_valid=True, violations=[])
-    turn.initialize({"version": 0, "diet": "nonveg", "city": "Pune"}, cart.model_dump(mode="json"), {})
-    turn.observe("get_menu", {"restaurant": {"id": "R107", "name": "Masala Express 107"}, "dishes": [
-        {"id": "D2654", "name": "Veg Hakka Noodles", "restaurant_id": "R107", "price_paise": 22800},
-        {"id": "D2669", "name": "Veg Hakka Noodles (Special)", "restaurant_id": "R107", "price_paise": 28600},
-        {"id": "D2659", "name": "Kung Pao Chicken (Regular)", "restaurant_id": "R107", "price_paise": 28600},
-    ]})
-    return turn
+def snapshot(quantity=0, version=0):
+    items = [CartItemResponse(dish_id="D2669", name="Veg Hakka Noodles (Special)", quantity=quantity,
+                              unit_price_paise=28600, line_total_paise=28600 * quantity)] if quantity else []
+    return CartResponse(id=uuid4(), version=version, profile_version=0, restaurant_id=None,
+                        restaurant=None, items=items, total_paise=28600 * quantity, total=286 * quantity,
+                        eta_minutes=None, eta_basis=None, distance_km=None, constraints={"diet": "nonveg"},
+                        active_constraints={}, is_valid=True, violations=[]).model_dump(mode="json")
 
 
-class AgentA07Tests(unittest.TestCase):
-    def test_dish_name_and_search_filter_do_not_become_cart_diet(self):
-        turn = context("Add veg hakka noodles and kung pao chickern")
-        self.assertIsNone(turn.constraints.diet)
-        self.assertEqual(turn.merge_filters({"diet": "veg"}, browsing=True)["diet"], "veg")
-        self.assertIsNone(turn.constraints.diet)
-        self.assertNotIn("diet", turn.merge_filters({"diet": "veg"}))
-        self.assertEqual(turn.profile["diet"], "nonveg")
-        self.assertIsNone(context("add the chicken", turn.snapshot()).constraints.diet)
-
-    def test_explicit_diet_and_other_safety_constraints_survive(self):
-        turn = context("Recommend vegetarian under ₹400, no peanuts and soy")
-        self.assertEqual(turn.constraints.diet, "veg")
-        following = context("add it", turn.snapshot())
-        filters = following.merge_filters({"diet": "nonveg"})
-        self.assertEqual(filters["diet"], "veg")
-        self.assertEqual(filters["budget"], "400")
-        self.assertEqual(filters["allergens"], ["peanut", "soy"])
-        self.assertEqual(explicit_constraints("Jain food please").diet, "jain")
-        self.assertEqual(explicit_constraints("only eggetarian meals").diet, "eggetarian")
-
-    def test_followup_preserves_recommended_variant(self):
-        first = context("recommend dinner")
-        first.record_reply("Veg Hakka Noodles (Special) from Masala Express 107 — ₹286")
-        self.assertEqual(first.shown_dishes, ["D2669"])
-        turn = context("Add veg hakka noodles and kung pao chickern", first.snapshot())
-        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2654"}, turn, TurnTrace()),
-                         "AMBIGUOUS_DISH_SELECTION")
-        args = {"dish_id": "D2669"}
-        self.assertIsNone(prepare_tool("add_to_cart", args, turn, TurnTrace()))
-        self.assertEqual(args["expected_version"], 0)
-        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D2659"}, turn, TurnTrace()))
-        explicit = context("add D2654 instead", first.snapshot())
-        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D2654"}, explicit, TurnTrace()))
-
-    def test_ordinary_agreement_is_scoped_to_offer(self):
-        first = context("recommend noodles")
-        first.record_reply("Would you like to add Veg Hakka Noodles (Special) from Masala Express 107 to your cart?")
-        self.assertEqual(first.pending_add, ["D2669"])
-        turn = context("yes", first.snapshot())
-        self.assertEqual(turn.pending_add, [])
-        turn.accepted_add = first.pending_add
-        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D2669"}, turn, TurnTrace()))
-        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2654"}, turn, TurnTrace()),
-                         "AMBIGUOUS_DISH_SELECTION")
-        self.assertEqual(prepare_tool("preview_order", {}, turn, TurnTrace()), "CHECKOUT_REQUEST_REQUIRED")
-        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2669"}, context("yes"), TurnTrace()),
-                         "EXPLICIT_CART_ACTION_REQUIRED")
-        first.record_reply("Veg Hakka Noodles (Special) (D2669) and Kung Pao Chicken (Regular) (D2659). Would you like to add any of these to your cart?")
-        self.assertEqual(first.pending_add, [])
-
-    def test_ambiguous_variants_need_an_explicit_choice(self):
-        first = context("show noodle variants")
-        first.record_reply("- Veg Hakka Noodles (D2654) ₹228\n- Veg Hakka Noodles (Special) (D2669) ₹286")
-        turn = context("add veg hakka noodles", first.snapshot())
-        for dish_id in ("D2654", "D2669"):
-            self.assertEqual(prepare_tool("add_to_cart", {"dish_id": dish_id}, turn, TurnTrace()),
-                             "AMBIGUOUS_DISH_SELECTION")
-        turn = context("add Veg Hakka Noodles (Special)", first.snapshot())
-        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D2669"}, turn, TurnTrace()))
-        direct = context("Add one Veg Hakka Noodles (Special) from Masala Express 107")
-        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2654"}, direct, TurnTrace()),
-                         "AMBIGUOUS_DISH_SELECTION")
-        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D2669"}, direct, TurnTrace()))
-
-    def test_executor_uses_latest_observed_version(self):
-        turn = context("add them", version=7)
-        trace = TurnTrace()
-        args = {"dish_id": "D2669"}
-        self.assertIsNone(prepare_tool("add_to_cart", args, turn, trace))
-        self.assertEqual(args["expected_version"], 7)
-        turn.observe("view_cart", turn.cart.model_copy(update={"version": 8}).model_dump(mode="json"))
-        args = {"dish_id": "D2659"}
-        self.assertIsNone(prepare_tool("add_to_cart", args, turn, trace))
-        self.assertEqual(args["expected_version"], 8)
-        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2654", "expected_version": 7}, turn, trace),
-                         "CART_VERSION_REQUIRED")
-
-    def test_checkout_requires_intent(self):
-        for message in ("add them", "add them to my order", "show order history", "add and do not checkout",
-                        "how do I checkout?", "explain checkout", "add noodles and checkout later"):
-            self.assertFalse(checkout_requested(message), message)
-            self.assertEqual(prepare_tool("preview_order", {}, context(message), TurnTrace()), "CHECKOUT_REQUEST_REQUIRED")
-        for message in ("checkout", "add the noodles then checkout", "please place my order"):
-            self.assertTrue(checkout_requested(message), message)
+def tool_call(name, args, call_id):
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
-class CartAcknowledgementTests(unittest.IsolatedAsyncioTestCase):
-    async def test_success_receipt_uses_actual_before_after_quantities(self):
-        for name, requested, before, after, expected in (
-            ("add_to_cart", 1, 0, 1, "Added 1 ×"),
-            ("add_to_cart", 2, 1, 3, "Added 2 ×"),
-            ("update_cart_item", 2, 3, 2, "quantity to 2 (previously 3)"),
-        ):
-            with self.subTest(operation=name, before=before, after=after):
-                message = f"add {requested} D2669" if name == "add_to_cart" else f"make D2669 {requested} servings"
-                turn = context(message, version=4)
+class Model:
+    def __init__(self, *responses):
+        self.responses = iter(responses)
+        self.prompts = []
 
-                def snapshot(quantity, version):
-                    items = [CartItemResponse(dish_id="D2669", name="Veg Hakka Noodles (Special)", quantity=quantity,
-                                              unit_price_paise=28600, line_total_paise=quantity * 28600)] if quantity else []
-                    return turn.cart.model_copy(update={"items": items, "version": version,
-                                                       "total_paise": sum(item.line_total_paise for item in items)})
+    def bind_tools(self, schemas):
+        return self
 
-                turn.cart = turn.initial_cart = snapshot(before, 4)
-                result_cart = snapshot(after, 5)
-                test = self
+    async def ainvoke(self, messages):
+        self.prompts.append(messages[0].content)
+        return next(self.responses)
 
-                class Session:
-                    async def call_tool(self, tool_name, args, **kwargs):
-                        test.assertEqual(tool_name, name)
-                        test.assertEqual(args["quantity"], requested)
-                        test.assertEqual(args["expected_version"], 4)
-                        return types.CallToolResult(content=[], structuredContent=result_cart.model_dump(mode="json"))
 
-                class Model:
-                    def bind_tools(self, schemas):
-                        return self
+class Session:
+    def __init__(self, *results):
+        self.results = iter(results)
+        self.calls = []
 
-                    async def ainvoke(self, messages):
-                        if len(messages) == 2:
-                            return AIMessage(content="", tool_calls=[{"name": name, "id": "edit",
-                                                                       "args": {"dish_id": "D2669", "quantity": requested}}])
-                        data = json.loads(messages[-1].content)
-                        change = data["completed_cart_action"]["changes"][0]
-                        test.assertEqual((change["quantity_before"], change["quantity_after"]), (before, after))
-                        test.assertEqual(data["cart"]["version"], 5)
-                        # Reproduce a misleading model reply even after the tool succeeds.
-                        return AIMessage(content="Follow-up: It is already in your cart. Would you like to increase the quantity?")
+    async def call_tool(self, name, args, **kwargs):
+        self.calls.append((name, dict(args)))
+        data = next(self.results)
+        return types.CallToolResult(content=[], structuredContent=data, isError="code" in data)
 
-                schema = (AddCartItem if name == "add_to_cart" else SetCartItem).model_json_schema()
-                tool = types.Tool(name=name, inputSchema=schema)
-                reply = await run_graph(Model(), Session(), {name: tool}, [HumanMessage(content=message)], TurnTrace(), turn)
-                self.assertIn(expected, reply)
-                self.assertNotIn("already in your cart", reply)
-                self.assertNotIn("Would you like", reply)
-                self.assertEqual(turn.cart.items[0].quantity, after)
-                if name == "add_to_cart":
-                    self.assertEqual(prepare_tool(name, {"dish_id": "D2669", "quantity": requested + 1}, turn, TurnTrace()),
-                                     "DUPLICATE_CART_ACTION")
-                    self.assertEqual(prepare_tool("update_cart_item", {"dish_id": "D2669", "quantity": requested}, turn, TurnTrace()),
-                                     "USE_ADDITIVE_CART_EDIT")
+
+class AgentTests(unittest.IsolatedAsyncioTestCase):
+    async def run_example(self, model, session, context, names):
+        schemas = {name: types.Tool(name=name, inputSchema=AddCartItem.model_json_schema() if name == "add_to_cart" else {"type": "object", "properties": {}}) for name in names}
+        return await run_graph(model, session, schemas, [HumanMessage(content=context.message)], TurnTrace(), context)
+
+    async def test_typo_and_contextual_acceptance_use_model_selection(self):
+        for text in ("put nooodels in my basket", "yes"):
+            with self.subTest(text=text):
+                context = TurnContext(text, {"dish_details": {"D2669": {"name": "Veg Hakka Noodles (Special)"}}},
+                                      "Would you like me to add one Veg Hakka Noodles (Special)?")
+                model = Model(tool_call("add_to_cart", {"dish_id": "D2669"}, "a"), AIMessage(content="Done"))
+                session = Session(snapshot(), snapshot(1, 1))
+                reply = await self.run_example(model, session, context, {"add_to_cart"})
+                self.assertIn("Added 1 × Veg Hakka Noodles (Special)", reply)
+                self.assertNotIn("D2669", reply)
+                self.assertEqual(session.calls, [("view_cart", {}), ("add_to_cart", {"dish_id": "D2669", "expected_version": 0})])
+
+    async def test_repeat_blocked_and_no_false_success(self):
+        denial = {"code": "BUDGET_EXCEEDED", "message": "Cart total exceeds the allowed budget"}
+        for final in (tool_call("add_to_cart", {"dish_id": "D2669", "quantity": 1}, "b"), AIMessage(content="Added successfully!")):
+            context = TurnContext("Add D2669", {})
+            model = Model(tool_call("add_to_cart", {"dish_id": "D2669"}, "a"), final)
+            session = Session(snapshot(), denial)
+            reply = await self.run_example(model, session, context, {"add_to_cart"})
+            self.assertIn("Cart total exceeds", reply)
+            self.assertNotIn("successfully", reply)
+            self.assertEqual(sum(name == "add_to_cart" for name, args in session.calls), 1)
+
+    async def test_corrected_arguments_use_current_version(self):
+        context = TurnContext("Add D2669", {})
+        model = Model(tool_call("add_to_cart", {"dish_id": "D2669", "quantity": 0}, "a"),
+                      tool_call("add_to_cart", {"dish_id": "D2669", "quantity": 1}, "b"), AIMessage(content="Done"))
+        session = Session(snapshot(version=7), {"code": "VALIDATION_ERROR", "message": "Invalid quantity"}, snapshot(1, 8))
+        reply = await self.run_example(model, session, context, {"add_to_cart"})
+        self.assertIn("Added 1", reply)
+        self.assertNotIn("Invalid quantity", reply)
+        self.assertEqual([args["expected_version"] for name, args in session.calls if name == "add_to_cart"], [7, 7])
+
+    async def test_failed_edit_prevents_preview(self):
+        context = TurnContext("Add D2669 and check out", {})
+        model = Model(tool_call("add_to_cart", {"dish_id": "D2669"}, "a"), tool_call("preview_order", {}, "b"))
+        session = Session(snapshot(), {"code": "BUDGET_EXCEEDED", "message": "Cart total exceeds budget"})
+        reply = await self.run_example(model, session, context, {"add_to_cart", "preview_order"})
+        self.assertIn("Checkout was paused", reply)
+        self.assertEqual([name for name, args in session.calls], ["view_cart", "add_to_cart"])
+
+    async def test_diet_conflict_offers_manual_profile_change_only(self):
+        for code in ("DIET_VIOLATION", "ALLERGEN_VIOLATION"):
+            context = TurnContext("Add D2669", {})
+            model = Model(tool_call("add_to_cart", {"dish_id": "D2669"}, "a"), AIMessage(content="Done"))
+            session = Session(snapshot(), {"code": code, "message": "Dish conflicts with your settings"})
+            reply = await self.run_example(model, session, context, {"add_to_cart"})
+            self.assertIn("Could not", reply)
+            self.assertEqual("Profile settings" in reply, code == "DIET_VIOLATION")
+            self.assertEqual([name for name, _ in session.calls], ["view_cart", "add_to_cart"])
+
+    async def test_profile_conflict_uses_verified_settings_and_server_reply(self):
+        for purpose, allergen in (("diet_conflict", None), ("allergen_conflict", "soy")):
+            args = {"purpose": purpose}
+            if allergen:
+                args["allergen"] = allergen
+            context = TurnContext("Please add the conflicting dish", {})
+            model = Model(tool_call("get_profile", args, "a"))
+            session = Session({"diet": "veg", "allergens": ["soy"], "version": 0})
+            reply = await self.run_example(model, session, context, {"get_profile"})
+            self.assertEqual(session.calls, [("get_profile", {})])
+            if allergen:
+                self.assertIn("soy", reply)
+                self.assertNotIn("Profile settings", reply)
+            else:
+                self.assertIn("vegetarian", reply)
+                self.assertIn("account password", reply)
+
+    async def test_corrected_same_dish_from_current_restaurant_resolves_conflict(self):
+        name = "Veg Hakka Noodles (Special)"
+        context = TurnContext("One more of that dish", {"dish_details": {
+            "D0001": {"name": name, "restaurant_id": "R001"},
+            "D2669": {"name": name, "restaurant_id": "R107"},
+        }})
+        model = Model(tool_call("add_to_cart", {"dish_id": "D0001"}, "a"),
+                      tool_call("add_to_cart", {"dish_id": "D2669"}, "b"), AIMessage(content="Done"))
+        before = snapshot(1, 1)
+        before["restaurant_id"] = "R107"
+        after = snapshot(2, 2)
+        after["restaurant_id"] = "R107"
+        session = Session(before, {"code": "CART_RESTAURANT_CONFLICT", "message": "Different restaurant"}, after)
+        reply = await self.run_example(model, session, context, {"add_to_cart"})
+        self.assertIn("Added 1", reply)
+        self.assertNotIn("Different restaurant", reply)
+
+    async def test_read_only_has_no_unconditional_context_load(self):
+        context = TurnContext("What's in my cart?", {"constraints": {"budget_paise": 20000}}, "Could not add noodles.")
+        model = Model(tool_call("view_cart", {}, "a"), AIMessage(content="Your cart is empty."))
+        session = Session(snapshot())
+        reply = await self.run_example(model, session, context, {"view_cart"})
+        self.assertEqual(reply, "Your cart is empty.")
+        self.assertEqual(session.calls, [("view_cart", {})])
+        self.assertNotIn("20000", model.prompts[0])
+
+    async def test_repeated_search_preserves_known_allergen_exclusion_in_reply(self):
+        context = TurnContext("Find noodles even if they contain soy", {})
+        model = Model(tool_call("search_restaurants", {"query": "noodles"}, "a"),
+                      tool_call("search_restaurants", {"query": "noodles"}, "b"))
+        session = Session({"restaurants": [], "constraints": {"diet": "veg", "allergens": ["soy"]}})
+        reply = await self.run_example(model, session, context, {"search_restaurants"})
+        self.assertIn("soy", reply)
+        self.assertEqual(session.calls, [("search_restaurants", {"query": "noodles"})])
+
+    def test_saved_budget_override_remains_explicit(self):
+        context = TurnContext("Show noodles", {})
+        self.assertEqual(prepare_tool("search_restaurants", {"budget_override": 500}, context), "INVALID_OR_UNAUTHORIZED_CONSTRAINTS")
+        context.message = "Override my saved budget to 500"
+        self.assertIsNone(prepare_tool("search_restaurants", {"budget_override": 500}, context))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ class CatalogueFilters(RequestModel):
     cuisine: Name | None = None
     query: Name | None = None
     diet: Diet | None = None
-    allergens: AllergenList = Field(default_factory=list)
+    allergens: AllergenList = Field(default_factory=list, description="Additional allergens to exclude, never allergens contained in a dish. Saved exclusions apply automatically.")
     max_price: Budget | None = None
     budget: Budget | None = Field(default=None, description="Hard request budget in INR; catalogue filtering applies it per dish.")
     budget_override: Budget | None = Field(

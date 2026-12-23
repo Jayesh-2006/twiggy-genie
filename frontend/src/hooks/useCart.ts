@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import type {
   AddCartItem,
+  CartBudgetRequest,
   CartResponse,
   ReplaceCart,
   SetCartItem,
@@ -52,6 +53,7 @@ export function useCartMutations() {
     onSuccess: (cart) => {
       applyCart(cart)
       void queryClient.invalidateQueries({ queryKey: ['restaurants'] })
+      void queryClient.invalidateQueries({ queryKey: ['menu'] })
     },
     onError: handleMutationError,
   })
@@ -102,6 +104,23 @@ export function useCartMutations() {
     onError: handleMutationError,
   })
 
+  const setCartBudget = useMutation({
+    mutationFn: (payload: CartBudgetRequest) => api.setCartBudget(payload),
+    onSuccess: (cart, variables) => {
+      applyCart(cart)
+      void queryClient.invalidateQueries({ queryKey: ['restaurants'] })
+      void queryClient.invalidateQueries({ queryKey: ['menu'] })
+      if (variables.budget === null) {
+        showToast('Temporary cart budget removed', 'info')
+      } else if (!cart.is_valid && cart.violations.some((v) => v.code === 'BUDGET_EXCEEDED')) {
+        showToast('Budget updated — review cart items that exceed it', 'info')
+      } else {
+        showToast('Temporary cart budget updated', 'success')
+      }
+    },
+    onError: handleMutationError,
+  })
+
   return {
     addItem,
     setItemQuantity,
@@ -109,12 +128,14 @@ export function useCartMutations() {
     swapItem,
     replaceCart,
     clearCart,
+    setCartBudget,
     isBusy:
       addItem.isPending ||
       setItemQuantity.isPending ||
       removeItem.isPending ||
       swapItem.isPending ||
       replaceCart.isPending ||
-      clearCart.isPending,
+      clearCart.isPending ||
+      setCartBudget.isPending,
   }
 }

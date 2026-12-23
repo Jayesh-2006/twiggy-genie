@@ -522,8 +522,10 @@
                 "type": "string"
               },
               "maxItems": 32,
+              "description": "Additional allergens to exclude, never allergens contained in a dish. Saved exclusions apply automatically.",
               "title": "Allergens"
-            }
+            },
+            "description": "Additional allergens to exclude, never allergens contained in a dish. Saved exclusions apply automatically."
           },
           {
             "name": "max_price",
@@ -820,8 +822,10 @@
                 "type": "string"
               },
               "maxItems": 32,
+              "description": "Additional allergens to exclude, never allergens contained in a dish. Saved exclusions apply automatically.",
               "title": "Allergens"
-            }
+            },
+            "description": "Additional allergens to exclude, never allergens contained in a dish. Saved exclusions apply automatically."
           },
           {
             "name": "max_price",
@@ -1200,6 +1204,72 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/cart/budget": {
+      "patch": {
+        "tags": [
+          "cart"
+        ],
+        "summary": "Change Budget",
+        "operationId": "change_budget_api_cart_budget_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartBudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2486,7 +2556,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Omit unless the current request includes new explicit cart restrictions. Saved and active restrictions apply automatically."
           }
         },
         "additionalProperties": false,
@@ -2549,6 +2620,39 @@
         ],
         "title": "AuthResponse"
       },
+      "CartBudgetRequest": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 9.223372036854776e+16,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Temporary whole-cart cap in INR; null removes temporary budget limits and restores the saved profile budget."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "budget",
+          "expected_version"
+        ],
+        "title": "CartBudgetRequest"
+      },
       "CartConstraintRequest": {
         "properties": {
           "diet": {
@@ -2566,7 +2670,8 @@
                 "type": "null"
               }
             ],
-            "title": "Diet"
+            "title": "Diet",
+            "description": "Additional whole-cart diet explicitly requested by the user; omit for an ordinary dish selection."
           },
           "allergens": {
             "items": {
@@ -2583,7 +2688,8 @@
             },
             "type": "array",
             "maxItems": 32,
-            "title": "Allergens"
+            "title": "Allergens",
+            "description": "Allergens the user explicitly asks to EXCLUDE. Never copy allergens contained in a dish or returned by catalogue tools."
           },
           "budget": {
             "anyOf": [
@@ -2599,7 +2705,8 @@
                 "type": "null"
               }
             ],
-            "title": "Budget"
+            "title": "Budget",
+            "description": "Explicit additional whole-cart budget in INR, not a search price or the selected dish price."
           },
           "budget_override": {
             "anyOf": [
@@ -2632,7 +2739,8 @@
                 "type": "null"
               }
             ],
-            "title": "Max Price"
+            "title": "Max Price",
+            "description": "Explicit maximum price per unit in INR; omit unless requested."
           },
           "max_eta": {
             "anyOf": [
@@ -2644,7 +2752,8 @@
                 "type": "null"
               }
             ],
-            "title": "Max Eta"
+            "title": "Max Eta",
+            "description": "Explicit maximum ETA in minutes, not an item's estimated ETA."
           },
           "spice_min": {
             "anyOf": [
@@ -2657,7 +2766,8 @@
                 "type": "null"
               }
             ],
-            "title": "Spice Min"
+            "title": "Spice Min",
+            "description": "Explicit minimum spice level; omit unless requested."
           }
         },
         "additionalProperties": false,

@@ -3,6 +3,7 @@ import type {
   AddCartItem,
   ApiErrorPayload,
   AuthResponse,
+  CartBudgetRequest,
   CartResponse,
   ChatRequest,
   ChatResponse,
@@ -275,6 +276,11 @@ export const api = {
 
   // Cart
   getCart: () => request<CartResponse>('/api/cart'),
+  setCartBudget: (body: CartBudgetRequest) =>
+    request<CartResponse>('/api/cart/budget', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   addCartItem: (body: AddCartItem) =>
     request<CartResponse>('/api/cart/items', {
       method: 'POST',

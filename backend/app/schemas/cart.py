@@ -13,15 +13,15 @@ Version = Annotated[int, Field(strict=True, ge=0)]
 
 
 class CartConstraintRequest(RequestModel):
-    diet: Diet | None = None
-    allergens: AllergenList = Field(default_factory=list)
-    budget: Budget | None = None
+    diet: Diet | None = Field(default=None, description="Additional whole-cart diet explicitly requested by the user; omit for an ordinary dish selection.")
+    allergens: AllergenList = Field(default_factory=list, description="Allergens the user explicitly asks to EXCLUDE. Never copy allergens contained in a dish or returned by catalogue tools.")
+    budget: Budget | None = Field(default=None, description="Explicit additional whole-cart budget in INR, not a search price or the selected dish price.")
     budget_override: Budget | None = Field(
         default=None, description="Replace the saved default for this cart in INR only when explicitly requested by the user; hard request caps still apply."
     )
-    max_price: Budget | None = None
-    max_eta: Annotated[int, Field(strict=True, ge=0)] | None = None
-    spice_min: Annotated[int, Field(strict=True, ge=0, le=5)] | None = None
+    max_price: Budget | None = Field(default=None, description="Explicit maximum price per unit in INR; omit unless requested.")
+    max_eta: Annotated[int, Field(strict=True, ge=0)] | None = Field(default=None, description="Explicit maximum ETA in minutes, not an item's estimated ETA.")
+    spice_min: Annotated[int, Field(strict=True, ge=0, le=5)] | None = Field(default=None, description="Explicit minimum spice level; omit unless requested.")
 
     def as_active(self, profile_version: int) -> ActiveConstraints:
         return ActiveConstraints(
@@ -37,7 +37,7 @@ class AddCartItem(RequestModel):
     dish_id: DishId
     quantity: Annotated[int, Field(strict=True, ge=1, le=MAX_QUANTITY)] = 1
     expected_version: Version | None = None
-    constraints: CartConstraintRequest | None = None
+    constraints: CartConstraintRequest | None = Field(default=None, description="Omit unless the current request includes new explicit cart restrictions. Saved and active restrictions apply automatically.")
 
 
 class SetCartItem(RequestModel):
@@ -75,6 +75,11 @@ class ReplaceCart(RequestModel):
         if len({item.dish_id for item in self.items}) != len(self.items):
             raise ValueError("Replacement dishes must be distinct")
         return self
+
+
+class CartBudgetRequest(RequestModel):
+    budget: Budget | None = Field(description="Temporary whole-cart cap in INR; null removes temporary budget limits and restores the saved profile budget.")
+    expected_version: Version
 
 
 class CartItemResponse(BaseModel):

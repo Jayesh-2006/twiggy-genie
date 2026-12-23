@@ -134,17 +134,18 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
             }))
             await session.flush()
 
-    history = [HumanMessage(content=row.content["text"]) if row.role == "user" else AIMessage(content=row.content["text"])
-               for row in await recent_messages(session, conversation.id, 12)]
+    recent = await recent_messages(session, conversation.id, 24)
+    previous_reply = recent[-1].content["text"] if recent and recent[-1].role == "assistant" else ""
+    # Preserve conversational requirements and recommendations in their original roles.
+    history = [
+        (HumanMessage if row.role == "user" else AIMessage)(content=row.content["text"])
+        for row in recent
+    ]
     history.append(HumanMessage(content=form.message))
     conversation_id = conversation.id
     turn_id = str(form.turn_id)
     state = dict(conversation.state)
     prior_context = dict(state.get("context", {}))
-    # An ordinary add offer is single-turn context as well. Consume it before
-    # executing so a failed/interrupted turn cannot leave a stale offer active.
-    if "pending_add" in prior_context:
-        state["context"] = {**prior_context, "pending_add": []}
     published_at = state.get("pending_checkout_at")
     if published_at and received_at < datetime.fromisoformat(published_at):
         raise api_error(409, "TURN_IN_PROGRESS", "Review the newly issued preview before sending another approval")
@@ -164,7 +165,7 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
         raise api_error(409, "TURN_ALREADY_SUBMITTED", "This turn ID has already been used") from None
 
     settings = request.app.state.settings
-    context = TurnContext(form.message, prior_context)
+    context = TurnContext(form.message, prior_context, previous_reply)
     if "text/event-stream" not in request.headers.get("accept", "").lower():
         return await finish_turn(session, user_id, conversation_id, form.turn_id, settings, token,
                                  history, context, pending_preview, TurnTrace())

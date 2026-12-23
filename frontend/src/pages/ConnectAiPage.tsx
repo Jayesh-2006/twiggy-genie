@@ -70,7 +70,7 @@ export function ConnectAiPage() {
           Connect external AI assistants
         </h1>
         <p className="text-sm text-[#6b6057]">
-          Twiggy exposes an authenticated Streamable HTTP MCP server with 16 typed tools sharing the
+          Twiggy exposes an authenticated Streamable HTTP MCP server with {MCP_TOOLS.length} typed tools sharing the
           same commerce services, safety guardrails, and live cart as this web app.
         </p>
       </div>

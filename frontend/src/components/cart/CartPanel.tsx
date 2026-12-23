@@ -16,6 +16,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { ErrorBanner, Spinner } from '../ui/Feedback'
 import { Modal } from '../ui/Modal'
+import { CartBudgetCard } from './CartBudgetCard'
 import { SwapDishModal } from './SwapDishModal'
 import type { CartItemResponse } from '../../types/api'
 
@@ -51,27 +52,30 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
 
   if (!cart || cart.items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#dfd6c8] bg-[#faf7f2]/70 px-5 py-10 text-center">
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-[#867b72] shadow-xs">
-          <ShoppingBag className="h-5 w-5" />
+      <div className="flex flex-col gap-3.5">
+        {cart && <CartBudgetCard cart={cart} />}
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#dfd6c8] bg-[#faf7f2]/70 px-5 py-10 text-center">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-[#867b72] shadow-xs">
+            <ShoppingBag className="h-5 w-5" />
+          </div>
+          <h3 className="font-display text-sm font-semibold text-[#1f1a17]">Your cart is empty</h3>
+          <p className="mt-1 max-w-[230px] text-xs leading-relaxed text-[#6b6057]">
+            Add dishes from Explore or ask Genie to build your meal — both share this live cart.
+          </p>
+          {!compact && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-4"
+              onClick={() => {
+                onNavigate?.()
+                navigate('/explore')
+              }}
+            >
+              Browse restaurants
+            </Button>
+          )}
         </div>
-        <h3 className="font-display text-sm font-semibold text-[#1f1a17]">Your cart is empty</h3>
-        <p className="mt-1 max-w-[230px] text-xs leading-relaxed text-[#6b6057]">
-          Add dishes from Explore or ask Genie to build your meal — both share this live cart.
-        </p>
-        {!compact && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="mt-4"
-            onClick={() => {
-              onNavigate?.()
-              navigate('/explore')
-            }}
-          >
-            Browse restaurants
-          </Button>
-        )}
       </div>
     )
   }
@@ -174,38 +178,34 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
         </div>
       )}
 
-      {/* Active constraint pills */}
-      <div className="flex flex-wrap gap-1.5">
-        {cart.constraints.diet && (
-          <Badge tone="success">{formatDiet(cart.constraints.diet)}</Badge>
-        )}
-        {cart.constraints.allergens.map((a) => (
-          <Badge key={a} tone="neutral">
-            No {formatAllergen(a)}
-          </Badge>
-        ))}
-        {cart.constraints.budget_paise != null && (
-          <Badge tone="warm" className="tabular-nums">
-            Cap {formatPaise(cart.constraints.budget_paise)}
-          </Badge>
-        )}
-        {hasTempConstraints && active.max_eta != null && (
-          <Badge tone="info" className="tabular-nums">
-            ≤ {active.max_eta}m
-          </Badge>
-        )}
-        {hasTempConstraints && active.spice_min != null && (
-          <Badge tone="info" className="tabular-nums">
-            Spice ≥ {active.spice_min}
-          </Badge>
-        )}
-        {active.budget_override_paise != null && (
-          <Badge tone="info" className="tabular-nums">
-            Temp budget {formatPaise(active.budget_override_paise)}
-            {active.budget_override_profile_version !== cart.profile_version ? ' (expired)' : ''}
-          </Badge>
-        )}
-      </div>
+      {/* Order budget: saved, temporary, and effective */}
+      <CartBudgetCard cart={cart} />
+
+      {/* Active diet / allergen / ETA / spice pills */}
+      {(cart.constraints.diet ||
+        cart.constraints.allergens.length > 0 ||
+        (hasTempConstraints && (active.max_eta != null || active.spice_min != null))) && (
+        <div className="flex flex-wrap gap-1.5">
+          {cart.constraints.diet && (
+            <Badge tone="success">{formatDiet(cart.constraints.diet)}</Badge>
+          )}
+          {cart.constraints.allergens.map((a) => (
+            <Badge key={a} tone="neutral">
+              No {formatAllergen(a)}
+            </Badge>
+          ))}
+          {hasTempConstraints && active.max_eta != null && (
+            <Badge tone="info" className="tabular-nums">
+              ≤ {active.max_eta}m
+            </Badge>
+          )}
+          {hasTempConstraints && active.spice_min != null && (
+            <Badge tone="info" className="tabular-nums">
+              Spice ≥ {active.spice_min}
+            </Badge>
+          )}
+        </div>
+      )}
 
       {/* Items */}
       <ul className="divide-y divide-[#efe9df]">
