@@ -19,6 +19,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_ISSUER: ${JWT_ISSUER:-twiggy-genie}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-twiggy-genie-api}
+      GENIE_PROVIDER: ${GENIE_PROVIDER:-google}
+      GENIE_MODEL: ${GENIE_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
