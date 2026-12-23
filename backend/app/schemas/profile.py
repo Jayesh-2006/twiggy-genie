@@ -1,8 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, JsonValue, StrictBool
 
-from app.schemas.auth import ProfileResponse
+from app.schemas.auth import ProfileResponse, RequestModel
 from app.schemas.cart import CartResponse
 
 
@@ -16,3 +16,7 @@ class PreferencesResponse(BaseModel):
     orders_analyzed: int
     reset_at: datetime | None
     updated_at: datetime
+
+
+class PreferenceSettingsPatch(RequestModel):
+    learning_enabled: StrictBool

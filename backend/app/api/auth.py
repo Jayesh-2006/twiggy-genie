@@ -14,8 +14,9 @@ from app.schemas.auth import (
     SignupRequest, TokenResponse, budget_to_paise,
 )
 from app.schemas.common import ApiErrorResponse
-from app.schemas.profile import PreferencesResponse, ProfileUpdateResponse
-from app.services.profile import get_preferences, safe_profile, update_profile
+from app.schemas.profile import PreferenceSettingsPatch, PreferencesResponse, ProfileUpdateResponse
+from app.services.preferences import get_preferences, reset_preferences, set_learning
+from app.services.profile import safe_profile, update_profile
 
 router = APIRouter(prefix="/api", tags=["authentication and profile"])
 
@@ -97,3 +98,13 @@ async def patch_profile(form: ProfilePatch, identity: CurrentIdentity, session: 
 @router.get("/preferences", response_model=PreferencesResponse, responses={401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse}})
 async def preferences(identity: CurrentIdentity, session: Session):
     return await get_preferences(session, identity.user.id)
+
+
+@router.patch("/preferences", response_model=PreferencesResponse, responses={401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse}, 422: {"model": ApiErrorResponse}})
+async def patch_preferences(form: PreferenceSettingsPatch, identity: CurrentIdentity, session: Session):
+    return await set_learning(session, identity.user.id, form.learning_enabled)
+
+
+@router.post("/preferences/reset", response_model=PreferencesResponse, responses={401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse}})
+async def reset_learned_preferences(identity: CurrentIdentity, session: Session):
+    return await reset_preferences(session, identity.user.id)

@@ -1,8 +1,11 @@
+import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
@@ -17,6 +20,10 @@ from app.models import Conversation, Message
 from app.schemas.auth import RequestModel
 from app.schemas.common import ApiErrorResponse
 from app.schemas.orders import OrderResponse, PreviewResponse
+from app.streaming import SSE_HEADERS, sse
+
+logger = logging.getLogger(__name__)
+active_stream_turns: set[asyncio.Task] = set()
 
 router = APIRouter(prefix="/api", tags=["genie"], responses={
     401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse},
@@ -94,7 +101,7 @@ async def conversation_history(conversation_id: UUID, identity: CurrentIdentity,
     ])
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}})
 async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, session: Session):
     received_at = datetime.now(timezone.utc)
     credentials = await bearer(request)
@@ -152,11 +159,72 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
         await session.rollback()
         raise api_error(409, "TURN_ALREADY_SUBMITTED", "This turn ID has already been used") from None
 
-    trace = TurnTrace()
+    settings = request.app.state.settings
+    context = TurnContext(form.message, prior_context)
+    if "text/event-stream" not in request.headers.get("accept", "").lower():
+        return await finish_turn(session, user_id, conversation_id, form.turn_id, settings, token,
+                                 history, context, pending_preview, TurnTrace())
+
+    queue: asyncio.Queue = asyncio.Queue()
+    trace = TurnTrace(emit=lambda event, data: queue.put_nowait((event, data)))
+    session_factory = request.app.state.session_factory
+
+    async def worker():
+        try:
+            async with session_factory() as stream_session:
+                result = await finish_turn(stream_session, user_id, conversation_id, form.turn_id, settings, token,
+                                           history, context, pending_preview, trace)
+            if result.preview:
+                trace.emit("preview", result.preview.model_dump(mode="json"))
+            if result.order:
+                trace.emit("order_updated", {"order": result.order.model_dump(mode="json")})
+            # Only stream the validated final user-facing reply. Intermediate model
+            # messages can contain reasoning or tool-call metadata and stay private.
+            for offset in range(0, len(result.message), 80):
+                trace.emit("text_delta", {"delta": result.message[offset:offset + 80]})
+            trace.emit("done", {"conversation_id": str(conversation_id), "turn_id": turn_id})
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            trace.emit("error", {"code": detail.get("code", "TURN_FAILED"),
+                                 "message": detail.get("message", "Genie could not finish the turn."),
+                                 "conversation_id": str(conversation_id), "turn_id": turn_id,
+                                 "check_cart": trace.mutation_dispatched, "retryable": False})
+        except Exception:
+            logger.warning("Genie stream turn failed")
+            trace.emit("error", {"code": "TURN_FAILED", "message": "Resume the conversation and check the cart and orders.",
+                                 "conversation_id": str(conversation_id), "turn_id": turn_id,
+                                 "check_cart": True, "retryable": False})
+        finally:
+            queue.put_nowait(None)
+
+    # The durable claim was committed before starting the bounded worker. Finish
+    # it even if the client disconnects; a repeated turn ID cannot replay effects.
+    task = asyncio.create_task(worker())
+    active_stream_turns.add(task)
+    task.add_done_callback(active_stream_turns.discard)
+
+    async def events():
+        yield sse("turn_started", {"conversation_id": str(conversation_id), "turn_id": turn_id})
+        while True:
+            try:
+                item = await asyncio.wait_for(queue.get(), timeout=10)
+            except TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if item is None:
+                break
+            yield sse(*item)
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+async def finish_turn(session, user_id, conversation_id, turn_uuid, settings, token, history, context,
+                      pending_preview, trace: TurnTrace) -> ChatResponse:
+    turn_id = str(turn_uuid)
     error = None
     try:
-        reply = await run_turn(lambda: create_model(request.app.state.settings), token, history, trace,
-                               TurnContext(form.message, prior_context), pending_preview)
+        reply = await run_turn(lambda: create_model(settings), token, history, trace,
+                               context, pending_preview)
     except TurnError as exc:
         error = exc
     except Exception:
@@ -186,5 +254,5 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
         raise api_error(504 if error.code == "TURN_TIMEOUT" else 503, error.code, reply,
                         {"conversation_id": str(conversation_id), "turn_id": turn_id,
                          "check_cart": trace.mutation_dispatched})
-    return ChatResponse(conversation_id=conversation_id, turn_id=form.turn_id, message=reply, tool_calls=trace.calls,
+    return ChatResponse(conversation_id=conversation_id, turn_id=turn_uuid, message=reply, tool_calls=trace.calls,
                         preview=preview, order=trace.order)

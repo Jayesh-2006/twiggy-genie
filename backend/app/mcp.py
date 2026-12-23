@@ -24,7 +24,8 @@ from app.schemas.profile import PreferencesResponse, ProfileUpdateResponse
 from app.services.cart import add_to_cart, clear_cart, replace_cart, set_cart_item, swap_cart_item, view_cart
 from app.services.catalogue import get_menu, search_restaurants
 from app.services.orders import cancel_order, get_order_history, place_order, preview_order, track_order
-from app.services.profile import get_preferences, safe_profile, update_profile
+from app.services.preferences import get_preferences
+from app.services.profile import safe_profile, update_profile
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +158,7 @@ def create_mcp(app: FastAPI) -> tuple[Server, ASGIApp]:
             inputSchema=ProfileChanges.model_json_schema(), outputSchema=ProfileUpdateResponse.model_json_schema(mode="serialization"), annotations=mutation,
         ),
         types.Tool(
-            name="get_preferences", description="Read the user's stored learned preference summary and learning settings. Preferences cannot override explicit safety constraints.",
+            name="get_preferences", description="Read the user's learned preferences from delivered orders and learning settings. Preferences cannot override explicit requests, saved preferences or safety constraints.",
             inputSchema=RequestModel.model_json_schema(), outputSchema=PreferencesResponse.model_json_schema(mode="serialization"), annotations=read_only,
         ),
         types.Tool(

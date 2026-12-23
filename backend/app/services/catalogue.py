@@ -16,6 +16,7 @@ from app.schemas.catalogue import (
     CatalogueFilters, DishSummary, EtaBasis, MenuFilters, MenuResponse,
     RestaurantMatch, RestaurantSummary, SearchFilters, SearchResponse,
 )
+from app.services.preferences import get_preferences
 
 EARTH_RADIUS_KM = 6371.0088
 DISH_PREVIEW_LIMIT = 3
@@ -77,13 +78,23 @@ def query_relevance(query: str | None, restaurant: Restaurant, dish: Dish) -> tu
     return None
 
 
-def preference_score(profile: UserProfile, restaurant: Restaurant, dish: Dish) -> float:
+def preference_score(profile: UserProfile, restaurant: Restaurant, dish: Dish, learned: dict | None = None) -> float:
     scores = []
     if profile.favorite_cuisines:
         favorites = {normalized(cuisine) for cuisine in profile.favorite_cuisines}
         scores.append(float(normalized(restaurant.cuisine) in favorites))
     if profile.preferred_spice is not None:
         scores.append(1 - abs(profile.preferred_spice - dish.spice_level) / 5)
+    if scores:
+        return sum(scores) / len(scores)
+    if learned:
+        for field, key, value in (("favorite_cuisines", "cuisine", restaurant.cuisine),
+                                  ("favorite_restaurants", "restaurant_id", restaurant.id),
+                                  ("favorite_dishes", "dish_id", dish.id)):
+            if entries := learned.get(field):
+                scores.append(next((entry["score"] for entry in entries if entry[key] == value), 0.0))
+        if learned.get("preferred_spice") is not None:
+            scores.append(1 - abs(learned["preferred_spice"] - dish.spice_level) / 5)
     return sum(scores) / len(scores) if scores else 0.5
 
 
@@ -109,7 +120,7 @@ class RankedDish:
 
 def rank_menu(
     restaurant: Restaurant, dishes: list[Dish], profile: UserProfile,
-    filters: CatalogueFilters, constraints: SafetyConstraints, distance_km: float,
+    filters: CatalogueFilters, constraints: SafetyConstraints, distance_km: float, learned: dict | None = None,
 ) -> list[RankedDish]:
     if not restaurant_matches(restaurant, filters):
         return []
@@ -132,7 +143,7 @@ def rank_menu(
             + 0.20 * (restaurant.rating + dish.rating) / 10
             + 0.15 / (1 + eta / 30)
             + 0.15 / (1 + dish.price_paise / 30000)
-            + 0.10 * preference_score(profile, restaurant, dish)
+            + 0.10 * preference_score(profile, restaurant, dish, learned)
         )
         summary = DishSummary(
             id=dish.id, restaurant_id=restaurant.id, name=dish.name, veg_type=dish.veg_type,
@@ -173,6 +184,7 @@ async def catalogue_context(
 
 
 async def search_restaurants(session: AsyncSession, profile: UserProfile, filters: SearchFilters) -> SearchResponse:
+    learned = (await get_preferences(session, profile.user_id)).learned_preferences
     filters, constraints = await catalogue_context(session, profile, filters)
     city = filters.city or profile.city
     rows = (await session.execute(
@@ -190,7 +202,7 @@ async def search_restaurants(session: AsyncSession, profile: UserProfile, filter
     matches = []
     for restaurant, dishes in grouped.values():
         distance = haversine_km(origin.lat, origin.lng, restaurant.lat, restaurant.lng)
-        ranked = rank_menu(restaurant, dishes, profile, filters, constraints, distance)
+        ranked = rank_menu(restaurant, dishes, profile, filters, constraints, distance, learned)
         if not ranked:
             continue
         summary = restaurant_summary(restaurant, origin, distance)
@@ -210,6 +222,7 @@ async def search_restaurants(session: AsyncSession, profile: UserProfile, filter
 async def get_menu(
     session: AsyncSession, profile: UserProfile, restaurant_id: str, filters: MenuFilters,
 ) -> MenuResponse:
+    learned = (await get_preferences(session, profile.user_id)).learned_preferences
     filters, constraints = await catalogue_context(session, profile, filters)
     restaurant = await session.get(Restaurant, restaurant_id)
     if restaurant is None:
@@ -217,7 +230,7 @@ async def get_menu(
     origin = await delivery_origin(session, profile, restaurant.city)
     distance = haversine_km(origin.lat, origin.lng, restaurant.lat, restaurant.lng)
     dishes = (await session.scalars(select(Dish).where(Dish.restaurant_id == restaurant.id))).all()
-    ranked = rank_menu(restaurant, list(dishes), profile, filters, constraints, distance)
+    ranked = rank_menu(restaurant, list(dishes), profile, filters, constraints, distance, learned)
     return MenuResponse(
         restaurant=restaurant_summary(restaurant, origin, distance), constraints=constraints,
         dishes=[item.dish for item in ranked[filters.offset:filters.offset + filters.limit]],

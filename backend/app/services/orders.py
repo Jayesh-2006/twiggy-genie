@@ -11,10 +11,10 @@ from app.guardrails import ActiveConstraints, canonical_allergens
 from app.models import Order, OrderItem, OrderPreview, OrderStatusEvent
 from app.schemas.orders import DeliverySnapshot, OrderEvent, OrderHistoryFilters, OrderHistoryResponse, OrderResponse, PreviewItem, PreviewResponse, PreviewSummary
 from app.services.cart import CartState, finish_cart_edit, invalidate_cart_previews, load_cart_for_edit, summarize_cart
+from app.services.order_lifecycle import advance_lifecycle
 
 HIGH_VALUE_PAISE = 200_000
 PREVIEW_TTL = timedelta(minutes=5)
-LIFECYCLE = (("PLACED", 0), ("ACCEPTED", 10), ("PREPARING", 20), ("OUT_FOR_DELIVERY", 60), ("DELIVERED", 120))
 
 
 async def build_preview_summary(session: AsyncSession, state: CartState) -> PreviewSummary:
@@ -156,18 +156,6 @@ async def load_owned_order(session: AsyncSession, user_id: UUID, order_id: UUID)
     if order is None:
         raise api_error(404, "ORDER_NOT_FOUND", "Order not found")
     return order
-
-
-def advance_lifecycle(session: AsyncSession, order: Order, now: datetime) -> None:
-    if order.status in ("CANCELLED", "DELIVERED"):
-        return
-    statuses = [status for status, _ in LIFECYCLE]
-    for status, seconds in LIFECYCLE[statuses.index(order.status) + 1:]:
-        occurred_at = order.placed_at + timedelta(seconds=seconds)
-        if occurred_at > now:
-            break
-        session.add(OrderStatusEvent(order_id=order.id, status=status, occurred_at=occurred_at))
-        order.status = status
 
 
 async def current_order_response(session: AsyncSession, order: Order) -> OrderResponse:
