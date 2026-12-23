@@ -37,8 +37,24 @@ def is_decline(message: str) -> bool:
     return normalize_reply(message) in {"no", "no thanks", "no thank you", "cancel", "cancel checkout", "don't order", "do not order"}
 
 
+def is_conversational_agreement(message: str) -> bool:
+    return "?" not in message and normalize_reply(message) in {
+        "yes", "yes please", "yes go ahead", "go ahead", "proceed", "sure", "okay", "ok", "please do",
+    }
+
+
 def checkout_requested(message: str) -> bool:
-    return bool(re.search(r"\b(?:checkout|check out|order|buy|purchase|preview)\b", message.casefold()))
+    text = normalize_reply(message)
+    if (re.search(r"\b(?:don't|do not|never|without|no)\s+(?:an?\s+)?(?:checkout|check out|order|buy|purchase|preview|place)\b", text)
+            or re.search(r"^(?:how|why|what|when|where|who|is|does)\b|\b(?:checkout|check out|order)\s+later\b", text)):
+        return False
+    return direct_preview(message) or bool(re.search(
+        r"(?:^|\b(?:and|then|please|to|let's|can you|could you|now)\s+)(?:checkout|check out)\b|"
+        r"\b(?:preview (?:my |the |this )?(?:cart|order)|"
+        r"place (?:my |the |this |an? )?order|finali[sz]e (?:my |the |this )?order|"
+        r"order (?:my |the |this )?cart)\b|"
+        r"^(?:please\s+|(?:can|could) you\s+|i (?:want|would like|need) to\s+|i'd like to\s+)?(?:order|buy|purchase)\s+"
+        r"(?!history\b|status\b|details\b|number\b|id\b|tracking\b)", text))
 
 
 def direct_preview(message: str) -> bool:

@@ -140,7 +140,11 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     conversation_id = conversation.id
     turn_id = str(form.turn_id)
     state = dict(conversation.state)
-    prior_context = state.get("context", {})
+    prior_context = dict(state.get("context", {}))
+    # An ordinary add offer is single-turn context as well. Consume it before
+    # executing so a failed/interrupted turn cannot leave a stale offer active.
+    if "pending_add" in prior_context:
+        state["context"] = {**prior_context, "pending_add": []}
     published_at = state.get("pending_checkout_at")
     if published_at and received_at < datetime.fromisoformat(published_at):
         raise api_error(409, "TURN_IN_PROGRESS", "Review the newly issued preview before sending another approval")
