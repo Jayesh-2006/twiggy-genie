@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-cream: #faf7f2;
+  --color-cream-deep: #f2ece2;
+  --color-sand: #e8e0d3;
+  --color-ink: #1f1a17;
+  --color-ink-secondary: #5a5048;
+  --color-ink-muted: #867b72;
+  --color-spice: #e85d26;
+  --color-spice-hover: #cf4c19;
+  --color-spice-soft: #fff1e9;
+  --color-spice-border: #f7c7b1;
+  --color-herb: #1e7a4c;
+  --color-herb-soft: #e9f5ee;
+  --color-saffron: #b86e0c;
+  --color-saffron-soft: #fef4df;
+  --color-chili: #b42318;
+  --color-chili-soft: #fef0ee;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-spice);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars for split panes */
+.soft-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.soft-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.soft-scroll::-webkit-scrollbar-thumb {
+  background: #d8cfc1;
+  border-radius: 999px;
+}
+
+.soft-scroll::-webkit-scrollbar-thumb:hover {
+  background: #bfb3a2;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes pulseDot {
+  0%, 80%, 100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.2s ease-out both;
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.22s ease-out both;
+}
+
+.typing-dot {
+  animation: pulseDot 1.2s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}

@@ -1,0 +1,120 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError, api, formatApiError } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../contexts/ToastContext'
+import type {
+  AddCartItem,
+  CartResponse,
+  ReplaceCart,
+  SetCartItem,
+  SwapCartItem,
+} from '../types/api'
+
+export const CART_QUERY_KEY = ['cart'] as const
+
+export function useCart(options?: { poll?: boolean }) {
+  const { isAuthenticated } = useAuth()
+  const poll = options?.poll ?? true
+
+  return useQuery<CartResponse>({
+    queryKey: CART_QUERY_KEY,
+    queryFn: api.getCart,
+    enabled: isAuthenticated,
+    staleTime: 2_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: poll && isAuthenticated ? 4_000 : false,
+  })
+}
+
+export function useCartMutations() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+
+  const applyCart = (cart: CartResponse) => {
+    queryClient.setQueryData(CART_QUERY_KEY, cart)
+  }
+
+  const handleMutationError = (err: unknown) => {
+    if (err instanceof ApiError && err.code === 'CART_VERSION_CONFLICT') {
+      void queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY })
+      showToast('Your cart was updated elsewhere. Refreshed to the latest version.', 'info')
+      return
+    }
+    if (err instanceof ApiError && err.code === 'CART_RESTAURANT_CONFLICT') {
+      // Handled explicitly in UI with ReplaceCartModal
+      return
+    }
+    showToast(formatApiError(err), 'error')
+  }
+
+  const addItem = useMutation({
+    mutationFn: (payload: AddCartItem) => api.addCartItem(payload),
+    onSuccess: (cart) => {
+      applyCart(cart)
+      void queryClient.invalidateQueries({ queryKey: ['restaurants'] })
+    },
+    onError: handleMutationError,
+  })
+
+  const setItemQuantity = useMutation({
+    mutationFn: ({ dishId, payload }: { dishId: string; payload: SetCartItem }) =>
+      api.setCartItem(dishId, payload),
+    onSuccess: (cart) => {
+      applyCart(cart)
+    },
+    onError: handleMutationError,
+  })
+
+  const removeItem = useMutation({
+    mutationFn: ({ dishId, expectedVersion }: { dishId: string; expectedVersion?: number }) =>
+      api.removeCartItem(dishId, expectedVersion),
+    onSuccess: (cart) => {
+      applyCart(cart)
+      showToast('Item removed from cart', 'info')
+    },
+    onError: handleMutationError,
+  })
+
+  const swapItem = useMutation({
+    mutationFn: (payload: SwapCartItem) => api.swapCartItem(payload),
+    onSuccess: (cart) => {
+      applyCart(cart)
+      showToast('Dish swapped in your cart', 'success')
+    },
+    onError: handleMutationError,
+  })
+
+  const replaceCart = useMutation({
+    mutationFn: (payload: ReplaceCart) => api.replaceCart(payload),
+    onSuccess: (cart) => {
+      applyCart(cart)
+      showToast('Cart updated with new restaurant items', 'success')
+    },
+    onError: handleMutationError,
+  })
+
+  const clearCart = useMutation({
+    mutationFn: (expectedVersion?: number) => api.clearCart(expectedVersion),
+    onSuccess: (cart) => {
+      applyCart(cart)
+      showToast('Cart cleared', 'info')
+    },
+    onError: handleMutationError,
+  })
+
+  return {
+    addItem,
+    setItemQuantity,
+    removeItem,
+    swapItem,
+    replaceCart,
+    clearCart,
+    isBusy:
+      addItem.isPending ||
+      setItemQuantity.isPending ||
+      removeItem.isPending ||
+      swapItem.isPending ||
+      replaceCart.isPending ||
+      clearCart.isPending,
+  }
+}
