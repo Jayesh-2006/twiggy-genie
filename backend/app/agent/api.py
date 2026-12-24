@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.agent.checkout import CheckoutPreview
 from app.agent.context import TurnContext
@@ -21,6 +21,7 @@ from app.schemas.auth import RequestModel
 from app.schemas.common import ApiErrorResponse
 from app.schemas.orders import OrderResponse, PreviewResponse
 from app.streaming import SSE_HEADERS, sse
+from app.services.catalogue import city_origin
 
 logger = logging.getLogger(__name__)
 active_stream_turns: set[asyncio.Task] = set()
@@ -42,6 +43,7 @@ class ToolCallSummary(BaseModel):
     name: str
     ok: bool
     code: str | None = None
+    duration_ms: float | None = None
 
 
 class ChatResponse(BaseModel):
@@ -61,6 +63,7 @@ class ConversationMessage(BaseModel):
     turn_id: UUID
     tool_calls: list[ToolCallSummary] = Field(default_factory=list)
     error_code: str | None = None
+    metrics: dict | None = None
     preview: CheckoutPreview | None = None
     order: OrderResponse | None = None
 
@@ -155,17 +158,28 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     state.pop("pending_checkout_at", None)
     pending_preview = PreviewResponse.model_validate(pending_data) if pending_data else None
     conversation.state = {**state, "active_turn": {"turn_id": turn_id, "started_at": datetime.now(timezone.utc).isoformat()}}
-    session.add(Message(id=form.turn_id, conversation_id=conversation_id, role="user", created_at=datetime.now(timezone.utc),
-                        content={"text": form.message, "turn_id": turn_id}))
+    context = TurnContext(form.message, prior_context, previous_reply)
     try:
+        origin = await city_origin(session, identity.profile.city)
+        context.weather_location = (identity.profile.city, origin.lat, origin.lng)
+    except HTTPException:
+        # A city outside the catalogue has no reliable city-level coordinates.
+        pass
+    try:
+        session.add(Message(id=form.turn_id, conversation_id=conversation_id, role="user", created_at=datetime.now(timezone.utc),
+                            content={"text": form.message, "turn_id": turn_id}))
         # Commit the unique turn claim before any external operation; no DB lock is held while calling MCP.
         await session.commit()
-    except IntegrityError:
+    except SQLAlchemyError as exc:
         await session.rollback()
+        # Only a real turn collision is a replay. Never disclose another owner's conversation.
+        if not isinstance(exc, IntegrityError):
+            raise
+        if await session.scalar(select(Message.id).where(Message.id == form.turn_id)) is None:
+            raise
         raise api_error(409, "TURN_ALREADY_SUBMITTED", "This turn ID has already been used") from None
 
     settings = request.app.state.settings
-    context = TurnContext(form.message, prior_context, previous_reply)
     if "text/event-stream" not in request.headers.get("accept", "").lower():
         return await finish_turn(session, user_id, conversation_id, form.turn_id, settings, token,
                                  history, context, pending_preview, TurnTrace())
@@ -251,6 +265,10 @@ async def finish_turn(session, user_id, conversation_id, turn_uuid, settings, to
     conversation.version += 1
     session.add(Message(conversation_id=conversation_id, role="assistant", content={
         "text": reply, "turn_id": turn_id, "tool_calls": trace.calls, "error_code": error.code if error else None,
+        "metrics": {**trace.metrics(), "provider": settings.genie_provider, "model": settings.genie_model,
+                    "configured_max_retries": settings.genie_max_retries,
+                    "max_output_tokens": settings.genie_max_output_tokens,
+                    "timeout_seconds": settings.genie_timeout_seconds},
         "preview": preview.model_dump(mode="json") if preview else None,
         "order": trace.order.model_dump(mode="json") if trace.order else None,
     }))

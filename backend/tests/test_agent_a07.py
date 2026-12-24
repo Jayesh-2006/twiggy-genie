@@ -1,12 +1,13 @@
 """Focused regressions for the simplified Genie turn executor."""
 import unittest
 from uuid import uuid4
+from datetime import datetime, timezone, timedelta
 
 from langchain_core.messages import AIMessage, HumanMessage
 from mcp import types
 
 from app.agent.context import TurnContext
-from app.agent.executor import TurnTrace, prepare_tool, run_graph
+from app.agent.executor import TurnTrace, prepare_tool, run_graph, time_context, fingerprint, refine_catalogue_args
 from app.schemas.cart import CartResponse, CartItemResponse, AddCartItem
 
 
@@ -155,11 +156,209 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("soy", reply)
         self.assertEqual(session.calls, [("search_restaurants", {"query": "noodles"})])
 
+    async def test_history_reorder_can_ground_and_recover(self):
+        context = TurnContext("Show history", {})
+        context.observe("get_order_history", {"orders": [{
+            "order_id": str(uuid4()), "restaurant_id": "R107", "placed_at": "2026-12-20T12:00:00+05:30",
+            "items": [{"dish_id": "D2669", "name": "Veg Hakka Noodles (Special)", "quantity": 2, "unit_price_paise": 28600}]
+        }]})
+        context = TurnContext("Repeat number four", context.snapshot())
+        self.assertNotIn("D2669", context.dishes)
+        self.assertIn("R107", context.restaurants)
+        self.assertEqual(next(iter(context.historical_orders.values()))["items"][0]["quantity"], 2)
+        args = {"dish_id": "D2669", "quantity": 2}
+        model = Model(tool_call("add_to_cart", args, "a"),
+                      tool_call("get_menu", {"restaurant_id": "R107"}, "b"),
+                      tool_call("add_to_cart", args, "c"), AIMessage(content="Done"))
+        session = Session(snapshot(), {"restaurant": {"id": "R107", "name": "Masala Express"},
+                                      "dishes": [{"id": "D2669", "name": "Veg Hakka Noodles (Special)",
+                                                  "restaurant_id": "R107", "price_paise": 28600}]},
+                          snapshot(2, 1))
+        reply = await self.run_example(model, session, context, {"add_to_cart", "get_menu"})
+        self.assertIn("Added 2", reply)
+        self.assertNotIn("Could not", reply)
+        self.assertEqual([name for name, _ in session.calls], ["view_cart", "get_menu", "add_to_cart"])
+
+    async def test_successful_equivalent_search_reuses_results(self):
+        context = TurnContext("Suggest noodles", {})
+        model = Model(tool_call("search_restaurants", {"query": "noodles"}, "a"),
+                      tool_call("search_restaurants", {"query": "Noodles", "limit": 10}, "b"),
+                      AIMessage(content="Try the noodles."))
+        session = Session({"restaurants": [{"id": "R107", "name": "Masala Express", "dishes": []}]})
+        reply = await self.run_example(model, session, context, {"search_restaurants"})
+        self.assertEqual(reply, "Try the noodles.")
+        self.assertEqual(len(session.calls), 1)
+
+    def test_ist_period_and_equivalent_search_defaults(self):
+        self.assertIn("late night", time_context(datetime(2026, 12, 22, 19, 49, tzinfo=timezone.utc)))
+        self.assertEqual(fingerprint("search_restaurants", {"query": " Soup "}),
+                         fingerprint("search_restaurants", {"query": "soup", "offset": 0, "limit": 10, "allergens": []}))
+        self.assertNotEqual(fingerprint("search_restaurants", {"query": "soup"}),
+                            fingerprint("search_restaurants", {"query": "soup", "offset": 10}))
+
+    def test_explicit_spice_and_generic_search_preserve_hard_limits(self):
+        context = TurnContext("Order something spicy vegetarian under 300 in 30 minutes", {})
+        arguments = {"query": "spicy vegetarian dinner", "budget": 300, "max_eta": 30}
+        refine_catalogue_args(arguments, context)
+        self.assertEqual(arguments, {"diet": "veg", "spice_min": 3, "budget": "300", "max_eta": 30})
+        following = TurnContext("Add D2669", context.snapshot())
+        following.cart = CartResponse.model_validate(snapshot())
+        args = {"dish_id": "D2669", "constraints": {"spice_min": 1}}
+        self.assertIsNone(prepare_tool("add_to_cart", args, following))
+        self.assertEqual(args["constraints"]["spice_min"], 3)
+        args = {"query": "Chinese food", "allergens": ["soy"]}
+        refine_catalogue_args(args, TurnContext("Chinese food, allergic to soy", {}))
+        self.assertEqual(args, {"query": "Chinese", "allergens": ["soy"]})
+        args = {"query": "chicken biryani"}
+        refine_catalogue_args(args, TurnContext("Chicken biryani", {}))
+        self.assertEqual(args, {"query": "chicken biryani"})
+
+    def test_restaurant_substitution_requires_selected_restaurant(self):
+        context = TurnContext("Order from Original Cafe 12, anything vegetarian", {
+            "restaurants": {"R001": "Original Cafe 12", "R002": "Other Cafe 12"},
+            "dish_details": {"D1000": {"restaurant_id": "R002"}, "D1001": {"restaurant_id": "R001"}}
+        })
+        context.cart = CartResponse.model_validate(snapshot())
+        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D1000"}, context), "REQUESTED_RESTAURANT_MISMATCH")
+        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D1001"}, context))
+        following = TurnContext("Select Other Cafe 12", context.snapshot())
+        following.cart = context.cart
+        self.assertIsNone(prepare_tool("add_to_cart", {"dish_id": "D1000"}, following))
+
+    async def test_clear_order_can_prepare_preview_without_placement(self):
+        context = TurnContext("Order D2669", {})
+        model = Model(tool_call("add_to_cart", {"dish_id": "D2669"}, "a"), tool_call("preview_order", {}, "b"))
+        cart = snapshot(1, 1)
+        summary = {**cart, "delivery": {"city": "Pune", "address": None, "lat": None, "lng": None},
+                   "items": [{**cart["items"][0], "veg_type": "veg", "jain_friendly": False, "allergens": [], "spice_level": 3}]}
+        preview = {"confirmation_id": str(uuid4()), "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+                   "cart_version": 1, "profile_version": 0, "summary": summary,
+                   "approval_stage": 1, "requires_additional_approval": False}
+        session = Session(snapshot(), cart, preview)
+        reply = await self.run_example(model, session, context, {"add_to_cart", "preview_order"})
+        self.assertIn("Reply 'yes'", reply)
+        self.assertEqual([name for name, _ in session.calls], ["view_cart", "add_to_cart", "preview_order"])
+
+    async def test_bulk_unavailable_uses_aggregate_budget_and_clarifies(self):
+        context = TurnContext("Order six soups for lunch", {})
+        cart = snapshot()
+        cart["constraints"]["budget_paise"] = 30000
+        model = Model(tool_call("search_restaurants", {"query": "soup"}, "a"))
+        session = Session(cart, {"restaurants": [], "total": 0, "constraints": {"diet": "veg", "max_price_paise": 5000}})
+        reply = await self.run_example(model, session, context, {"search_restaurants"})
+        self.assertIn("6 portions", reply)
+        self.assertIn("300", reply)
+        self.assertIn("50", reply)
+        self.assertIn("reconsider the dish, quantity or budget", reply)
+        self.assertEqual(session.calls, [("view_cart", {}), ("search_restaurants", {"query": "soup", "max_price": "50"})])
+
+    async def test_unavailable_exact_restaurant_stops_and_clarifies(self):
+        context = TurnContext("Order noodles from Original Cafe 12", {})
+        model = Model(tool_call("search_restaurants", {"query": "noodles"}, "a"))
+        session = Session({"restaurants": [], "total": 0, "constraints": {"diet": "veg"}})
+        reply = await self.run_example(model, session, context, {"search_restaurants"})
+        self.assertIn("Original Cafe 12", reply)
+        self.assertIn("choose another restaurant", reply)
+        self.assertEqual(session.calls, [("search_restaurants", {"query": "Original Cafe 12"})])
+
+    def test_explicit_dish_id_cannot_be_replaced_by_other_known_id(self):
+        context = TurnContext("Add D0001", {"dish_details": {"D0001": {"name": "Rice"}, "D0002": {"name": "Noodles"}}})
+        context.cart = CartResponse.model_validate(snapshot())
+        self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D0002"}, context), "DISH_SELECTION_MISMATCH")
+
     def test_saved_budget_override_remains_explicit(self):
         context = TurnContext("Show noodles", {})
         self.assertEqual(prepare_tool("search_restaurants", {"budget_override": 500}, context), "INVALID_OR_UNAUTHORIZED_CONSTRAINTS")
         context.message = "Override my saved budget to 500"
         self.assertIsNone(prepare_tool("search_restaurants", {"budget_override": 500}, context))
+
+    def test_budget_amounts_and_prior_limits(self):
+        for message, expected in [
+            ("Maximum Rs. 1,250.50", "1250.50"), ("Budget is INR 1,20,000", "120000"),
+            ("Under 1,234,567", "1234567"), ("Less than 450 rupees", "450"),
+            ("Under 1,2", None), ("Under 300.999", None), ("Within 25 minutes", None),
+            ("At most 200 each", None), ("Max 90 per item", None),
+        ]:
+            with self.subTest(message=message):
+                self.assertEqual(TurnContext(message, {}).planned_budget, expected)
+        original = TurnContext("Dinner under 240 within 25 minutes", {})
+        browse = TurnContext("What about lunch within 45 mins for under 500?", original.snapshot())
+        self.assertEqual((browse.planned_budget, browse.planned_max_eta), ("240", 25))
+        for message in ["Should I change my budget to 500?", "Don't change my budget to 500",
+                        "Change my budget to 500, actually no"]:
+            self.assertEqual(TurnContext(message, browse.snapshot()).planned_budget, "240")
+        revised = TurnContext("Raise my budget to 500", browse.snapshot())
+        self.assertEqual(revised.planned_budget, "500")
+        self.assertEqual(TurnContext("Set my max ETA to 45 minutes", revised.snapshot()).planned_max_eta, 45)
+        self.assertEqual(TurnContext("Can I set my ETA to 45 minutes?", revised.snapshot()).planned_max_eta, 25)
+        browse.observe("add_to_cart", snapshot(1, 1))
+        self.assertEqual(browse.planned_budget, "240")
+
+    def test_sensitive_cart_commands_need_matching_current_instruction(self):
+        cart = snapshot(1, 2)
+        cart["active_constraints"]["budget_paise"] = 30000
+        context = TurnContext("Show me options", {})
+        context.cart = CartResponse.model_validate(cart)
+        for message in ["Should I clear the cart?", "Do not empty the cart", "Clear the cart, actually no",
+                        "If I clear the cart", "Clear the cart and keep my items"]:
+            context.message = message
+            self.assertEqual(prepare_tool("clear_cart", {}, context), "CART_EDIT_NOT_AUTHORIZED")
+        context.message = "Please empty my cart."
+        self.assertIsNone(prepare_tool("clear_cart", {}, context))
+        for message in ["Show more options", "Raise my cart budget to 750?", "Never remove my cart budget",
+                        "Raise my cart budget to 600", "Remove my cart budget, but keep the limit"]:
+            context.message = message
+            for value in [None, 750]:
+                self.assertEqual(prepare_tool("set_cart_budget", {"budget": value}, context), "CART_EDIT_NOT_AUTHORIZED")
+        context.message = "Raise my cart budget to ₹750"
+        self.assertIsNone(prepare_tool("set_cart_budget", {"budget": 750}, context))
+        context.message = "Remove my temporary cart budget"
+        self.assertIsNone(prepare_tool("set_cart_budget", {"budget": None}, context))
+        self.assertEqual(prepare_tool("set_cart_budget", {}, context), "CART_EDIT_NOT_AUTHORIZED")
+
+    def test_override_requires_an_unambiguous_command(self):
+        for message in ["If I override my saved budget to 900", "Can I override my saved budget to 900",
+                        "Override my saved budget to 900, but not today", "I won’t override my saved budget to 900",
+                        "Override my saved budget to 900 or 750", "Override my saved budget to 900. Wait"]:
+            context = TurnContext(message, {"restaurants": {"R001": "Cafe"}})
+            self.assertEqual(prepare_tool("get_menu", {"restaurant_id": "R001", "budget_override": 900}, context),
+                             "INVALID_OR_UNAUTHORIZED_CONSTRAINTS")
+        context = TurnContext("Please increase my saved budget to ₹1,450.25 for this order.", {})
+        self.assertIsNone(prepare_tool("search_restaurants", {"budget_override": "1450.25"}, context))
+
+    def test_replacement_and_swap_bind_explicit_items(self):
+        context = TurnContext("Show more", {"dish_details": {"D0001": {"name": "Rice"}, "D0002": {"name": "Soup"}}})
+        context.cart = CartResponse.model_validate(snapshot(1, 2))
+        replacement = {"items": [{"dish_id": "D0001", "quantity": 2}]}
+        for message in ["Show Rice", "Replace my cart with 2 D0001?", "Replace my cart with 2 D0002",
+                        "Do not replace my cart with 2 D0001", "Replace my cart with D0001"]:
+            context.message = message
+            self.assertEqual(prepare_tool("replace_cart", replacement.copy(), context), "CART_EDIT_NOT_AUTHORIZED")
+        context.message = "Replace my cart with 2 D0001."
+        self.assertIsNone(prepare_tool("replace_cart", replacement.copy(), context))
+        context.message = "Swap D2669 for D0001"
+        args = {"old_dish_id": "D2669", "new_dish_id": "D0002"}
+        self.assertEqual(prepare_tool("swap_cart_item", args, context), "DISH_SELECTION_MISMATCH")
+        self.assertIsNone(prepare_tool("swap_cart_item", {**args, "new_dish_id": "D0001"}, context))
+
+    def test_integer_fields_reject_booleans_and_floats(self):
+        context = TurnContext("Add D2669 within 30 minutes", {})
+        context.cart = CartResponse.model_validate(snapshot())
+        for value in [True, False, 1.0, "1"]:
+            for field in ["max_eta", "spice_min"]:
+                args = {"dish_id": "D2669", "constraints": {field: value}}
+                self.assertEqual(prepare_tool("add_to_cart", args, context), "INVALID_TOOL_ARGUMENTS")
+                self.assertEqual(prepare_tool("search_restaurants", {field: value}, context), "INVALID_TOOL_ARGUMENTS")
+            self.assertEqual(prepare_tool("add_to_cart", {"dish_id": "D2669", "quantity": value}, context),
+                             "INVALID_TOOL_ARGUMENTS")
+
+    def test_generic_restaurant_discovery_does_not_pin_a_name(self):
+        prior = {"requested_restaurant": "Original Cafe 12"}
+        for message in ["Get dinner from another Pune restaurant", "Order from any nearby place",
+                        "Get lunch from a local restaurant", "Get noodles from every restaurant"]:
+            self.assertIsNone(TurnContext(message, {}).requested_restaurant)
+        self.assertIsNone(TurnContext("Get food from a different restaurant", prior).requested_restaurant)
+        self.assertEqual(TurnContext("Order from Blue Star Restaurant", {}).requested_restaurant, "Blue Star Restaurant")
 
 
 if __name__ == "__main__":

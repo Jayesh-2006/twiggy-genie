@@ -121,6 +121,9 @@ export function MessageBubble({
         {!message.isStreaming && (
           <p className="mt-1 pl-1 text-[10px] text-[#867b72]">
             Genie · {formatTimeOnly(message.created_at)}
+            {/open-meteo/i.test(message.text) && (
+              <> · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a></>
+            )}
           </p>
         )}
       </div>

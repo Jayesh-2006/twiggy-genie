@@ -3,18 +3,21 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import {
   History,
   MessageSquarePlus,
+  Mic,
   RefreshCw,
   Send,
   ShoppingBag,
   Sparkles,
   Square,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useGenie } from '../contexts/GenieContext'
 import { useToast } from '../contexts/ToastContext'
 import { useCart } from '../hooks/useCart'
+import { useGenieVoice } from '../hooks/useGenieVoice'
 import { formatDateTime, formatPaise } from '../lib/format'
 import { CartPanel } from '../components/cart/CartPanel'
 import { MessageBubble } from '../components/genie/MessageBubble'
@@ -52,6 +55,8 @@ export function GeniePage() {
     recoverCurrentConversation,
     disconnectStream,
   } = useGenie()
+  const voice = useGenieVoice(draftInput, setDraftInput, conversationId, isStreaming || isRecovering || isLoadingHistory)
+  const latestReply = [...messages].reverse().find((message) => message.role === 'assistant' && !message.isStreaming && !message.error_code && message.text)
 
   const [historyOpen, setHistoryOpen] = useState(false)
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
@@ -82,7 +87,7 @@ export function GeniePage() {
   const handleSubmit = (e?: FormEvent) => {
     e?.preventDefault()
     const trimmed = draftInput.trim()
-    if (!trimmed || isStreaming) return
+    if (!trimmed || isStreaming || voice.listening) return
     setDraftInput('')
     void sendMessage(trimmed)
     textareaRef.current?.focus()
@@ -419,15 +424,42 @@ export function GeniePage() {
                 <Button
                   type="submit"
                   size="lg"
-                  disabled={!draftInput.trim()}
+                  disabled={!draftInput.trim() || voice.listening}
                   icon={<Send className="h-4 w-4" />}
                 >
                   Send
                 </Button>
               )}
             </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#6b6057]">
+              <select aria-label="Voice language" value={voice.language} onChange={(event) => voice.setLanguage(event.target.value)}
+                disabled={voice.listening || voice.speaking} className="h-8 rounded-lg border border-[#dfd6c8] bg-white px-2">
+                <option value="en-IN">English</option>
+                <option value="hi-IN">हिन्दी (Hindi)</option>
+              </select>
+              {voice.canSpeak && (
+                <select aria-label="Playback voice" value={voice.voices.some((item) => item.voiceURI === voice.voiceURI) ? voice.voiceURI : ''}
+                  onChange={(event) => voice.selectVoice(event.target.value)} disabled={voice.speaking || voice.listening}
+                  className="h-8 max-w-44 rounded-lg border border-[#dfd6c8] bg-white px-2">
+                  <option value="">Auto voice</option>
+                  {voice.voices.map((item) => <option key={item.voiceURI} value={item.voiceURI}>{item.name} ({item.lang})</option>)}
+                </select>
+              )}
+              <Button variant="secondary" size="sm" disabled={!voice.canListen || isStreaming || isRecovering || isLoadingHistory}
+                onClick={voice.toggleRecognition} icon={voice.listening ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}>
+                {voice.listening ? 'Stop listening' : 'Dictate'}
+              </Button>
+              <Button variant="secondary" size="sm" disabled={!voice.canSpeak || !latestReply || voice.listening || isStreaming || isRecovering || isLoadingHistory}
+                icon={voice.speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                onClick={() => voice.speaking ? voice.stopPlayback() : latestReply && voice.play(latestReply.text)}>
+                {voice.speaking ? 'Stop playback' : 'Play latest reply'}
+              </Button>
+              <span role="status" className="text-[11px]">
+                {voice.notice || (voice.listening ? 'Listening…' : !voice.canListen ? 'Dictation unavailable. You can still type.' : !voice.canSpeak ? 'Playback unavailable.' : '')}
+              </span>
+            </div>
             <p className="text-[10px] text-[#867b72]">
-              Enter to send · Shift+Enter for newline · Never share passwords or auth tokens in chat.
+              Enter to send · Shift+Enter for newline · Never share passwords or auth tokens in chat. Dictation may use your browser’s speech service.
             </p>
           </form>
         </div>

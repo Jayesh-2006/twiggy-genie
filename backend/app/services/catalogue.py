@@ -32,6 +32,10 @@ class Origin:
 async def delivery_origin(session: AsyncSession, profile: UserProfile, city: str) -> Origin:
     if profile.city.casefold() == city.casefold() and profile.lat is not None and profile.lng is not None:
         return Origin(profile.lat, profile.lng, "profile_coordinates")
+    return await city_origin(session, city)
+
+
+async def city_origin(session: AsyncSession, city: str) -> Origin:
     lat, lng = (await session.execute(
         select(func.avg(Restaurant.lat), func.avg(Restaurant.lng))
         .where(func.lower(Restaurant.city) == city.lower())

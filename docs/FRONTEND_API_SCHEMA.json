@@ -3171,6 +3171,18 @@
             ],
             "title": "Error Code"
           },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
           "preview": {
             "anyOf": [
               {
@@ -4960,6 +4972,17 @@
               }
             ],
             "title": "Code"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
           }
         },
         "type": "object",
