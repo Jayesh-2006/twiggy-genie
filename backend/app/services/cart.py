@@ -112,7 +112,7 @@ async def summarize_cart(
 
     total = sum(item.line_total_paise for item in items)
     if total > MAX_PAISE or (budget is not None and total > budget):
-        violations.append(CartViolation(code="BUDGET_EXCEEDED", message="Cart total exceeds the allowed budget"))
+        violations.append(CartViolation(code="BUDGET_EXCEEDED", message=(f"Cart total ₹{total // 100:,}.{total % 100:02d} exceeds the allowed budget ₹{budget // 100:,}.{budget % 100:02d}" if budget is not None else "Cart total exceeds the supported amount")))
 
     restaurant = None
     eta_minutes = None
@@ -301,8 +301,7 @@ async def set_cart_budget(session: AsyncSession, user_id: UUID, request: CartBud
         state = await load_cart_for_edit(session, user_id, request.expected_version)
         active = state.active.model_copy(update={
             "budget_paise": budget_to_paise(request.budget),
-            "budget_override_paise": None,
-            "budget_override_profile_version": None,
+            **({"budget_override_paise": None, "budget_override_profile_version": None} if request.budget is None else {}),
         })
         # Budget-only edits retain all items, even when the new cap makes them invalid.
         return await finish_cart_edit(session, state, state.lines, active,

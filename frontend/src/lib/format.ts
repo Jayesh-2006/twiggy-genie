@@ -209,6 +209,7 @@ export function describeToolError(code?: string | null): FriendlyToolError {
     USE_ADDITIVE_CART_EDIT: 'Added to the existing quantity instead of overwriting it.',
     EXPLICIT_CART_CLEAR_REQUIRED: 'Clearing the cart requires an explicit request.',
     EXPLICIT_CART_REPLACE_REQUIRED: 'Replacing the cart requires your explicit approval.',
+    APPROVAL_REQUIRED: 'Review and confirm the proposed change in chat.',
     INVALID_OR_UNAUTHORIZED_CONSTRAINTS: 'Could not relax your saved diet, allergy, or budget rules.',
     TOOL_NOT_AVAILABLE: 'That action is not available in chat.',
     DIET_VIOLATION: 'This dish does not match your dietary preference.',

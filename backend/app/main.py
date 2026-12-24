@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
 import logging
+import os
+from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
@@ -36,6 +38,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+if origins:
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allow_headers=["Authorization", "Content-Type", "Accept"], expose_headers=["Mcp-Session-Id"])
 app.include_router(auth_router)
 app.include_router(catalogue_router)
 app.include_router(cart_router)

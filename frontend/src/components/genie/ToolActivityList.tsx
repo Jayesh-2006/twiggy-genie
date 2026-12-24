@@ -25,6 +25,7 @@ interface DisplayStep {
   label: string
   status: StepStatus
   errorMessage?: string
+  approvalRequired?: boolean
 }
 
 export function ToolActivityList({
@@ -56,6 +57,7 @@ export function ToolActivityList({
             label: step.label,
             status: friendly.status as StepStatus,
             errorMessage: friendly.message,
+            approvalRequired: step.code === 'APPROVAL_REQUIRED',
           }
         })
       : (persistedTools ?? []).map((call, idx) => {
@@ -72,6 +74,7 @@ export function ToolActivityList({
             label: humanizeToolName(call.name),
             status: described.status === 'blocked' ? ('blocked' as const) : ('error' as const),
             errorMessage: described.message,
+            approvalRequired: call.code === 'APPROVAL_REQUIRED',
           }
         })
 
@@ -188,7 +191,7 @@ export function ToolActivityList({
                     : item.status === 'ok'
                       ? 'Completed'
                       : item.status === 'blocked'
-                        ? 'Blocked'
+                        ? item.approvalRequired ? 'Confirm' : 'Blocked'
                         : 'Failed'}
                 </span>
               </div>

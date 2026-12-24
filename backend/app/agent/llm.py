@@ -15,7 +15,7 @@ def create_model(settings: Settings) -> BaseChatModel:
         model=settings.genie_model,
         google_api_key=key,
         vertexai=False,
-        temperature=0,
+        thinking_level=settings.genie_thinking_level,
         max_output_tokens=settings.genie_max_output_tokens,
         timeout=settings.genie_timeout_seconds,
         max_retries=settings.genie_max_retries,

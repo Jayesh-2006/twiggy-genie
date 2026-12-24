@@ -7,7 +7,7 @@ from app.guardrails import ActiveConstraints
 from app.schemas.auth import AllergenList, Budget, Diet, RequestModel, budget_to_paise
 from app.schemas.catalogue import EtaBasis
 
-MAX_QUANTITY = 2**31 - 1
+MAX_QUANTITY = 100
 DishId = Annotated[str, StringConstraints(min_length=1, max_length=5)]
 Version = Annotated[int, Field(strict=True, ge=0)]
 
@@ -119,3 +119,11 @@ class CartResponse(BaseModel):
     active_constraints: ActiveConstraints
     is_valid: bool
     violations: list[CartViolation]
+
+
+class UpdateCartArguments(SetCartItem):
+    dish_id: DishId
+
+
+class ClearCartArguments(RequestModel):
+    expected_version: Version | None = None

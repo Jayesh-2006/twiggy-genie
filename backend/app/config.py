@@ -1,6 +1,6 @@
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
+from typing import Literal
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
@@ -12,9 +12,10 @@ class Settings(BaseSettings):
     genie_provider: str = "google"
     genie_model: str = "gemini-3.5-flash-lite"
     gemini_api_key: SecretStr | None = None
-    genie_max_output_tokens: int = 2048
+    genie_max_output_tokens: int = 4000
     genie_timeout_seconds: int = 20
     genie_max_retries: int = 2
+    genie_thinking_level: Literal["minimal", "low", "medium", "high"] = "medium"
 
     def signing_key(self) -> str:
         key = self.jwt_secret.get_secret_value() if self.jwt_secret else ""

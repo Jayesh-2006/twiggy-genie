@@ -157,8 +157,15 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     pending_data = state.pop("pending_checkout", None)
     state.pop("pending_checkout_at", None)
     pending_preview = PreviewResponse.model_validate(pending_data) if pending_data else None
-    conversation.state = {**state, "active_turn": {"turn_id": turn_id, "started_at": datetime.now(timezone.utc).isoformat()}}
     context = TurnContext(form.message, prior_context, previous_reply)
+    context.pending_action = state.pop("pending_cart_action", None)
+    action_at = state.pop("pending_cart_action_at", None)
+    if action_at and received_at < datetime.fromisoformat(action_at):
+        raise api_error(409, "TURN_IN_PROGRESS", "Review the newly proposed change before approving")
+    # Consume the capability in the same durable turn claim as checkout.
+    conversation.state = {**state, "active_turn": {"turn_id": turn_id, "started_at": datetime.now(timezone.utc).isoformat()}}
+    context.profile = {key: getattr(identity.profile, key) for key in (
+        "city", "diet", "allergens", "default_budget_paise", "favorite_cuisines", "preferred_spice", "version")}
     try:
         origin = await city_origin(session, identity.profile.city)
         context.weather_location = (identity.profile.city, origin.lat, origin.lng)
@@ -261,6 +268,9 @@ async def finish_turn(session, user_id, conversation_id, turn_uuid, settings, to
     if preview is not None:
         state["pending_checkout"] = trace.preview.model_dump(mode="json")
         state["pending_checkout_at"] = datetime.now(timezone.utc).isoformat()
+    if trace.pending_action is not None and error is None and preview is None:
+        state["pending_cart_action"] = trace.pending_action
+        state["pending_cart_action_at"] = datetime.now(timezone.utc).isoformat()
     conversation.state = state
     conversation.version += 1
     session.add(Message(conversation_id=conversation_id, role="assistant", content={

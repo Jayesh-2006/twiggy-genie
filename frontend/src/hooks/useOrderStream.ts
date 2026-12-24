@@ -48,6 +48,7 @@ export function useOrderStream(orderId: string | undefined): UseOrderStreamResul
   }, [])
 
   useEffect(() => {
+    setOrder(null)
     if (!orderId) return
     const controller = new AbortController()
     let reconnectTimer: number | undefined

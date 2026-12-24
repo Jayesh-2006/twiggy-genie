@@ -17,7 +17,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.auth import Identity, authenticate_token, bearer, unauthorized
 from app.models import User, UserProfile
 from app.schemas.auth import ProfileChanges, ProfileResponse, RequestModel
-from app.schemas.cart import AddCartItem, CartBudgetRequest, CartResponse, DishId, ReplaceCart, SetCartItem, SwapCartItem, Version
+from app.schemas.cart import AddCartItem, CartBudgetRequest, CartResponse, DishId, ReplaceCart, SetCartItem, SwapCartItem, Version, UpdateCartArguments, ClearCartArguments
 from app.schemas.catalogue import MenuFilters, MenuResponse, SearchFilters, SearchResponse
 from app.schemas.orders import ConfirmationRequest, OrderHistoryFilters, OrderHistoryResponse, OrderRequest, OrderResponse, PreviewRequest, PreviewResponse
 from app.schemas.profile import PreferencesResponse, ProfileUpdateResponse
@@ -32,14 +32,6 @@ logger = logging.getLogger(__name__)
 
 class MenuToolArguments(MenuFilters):
     restaurant_id: Annotated[str, StringConstraints(min_length=1, max_length=4)]
-
-
-class UpdateCartArguments(SetCartItem):
-    dish_id: DishId
-
-
-class ClearCartArguments(RequestModel):
-    expected_version: Version | None = None
 
 
 class BearerMCP:

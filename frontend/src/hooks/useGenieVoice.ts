@@ -140,7 +140,7 @@ export function useGenieVoice(draft: string, setDraft: (value: string) => void, 
     const natural = /natural|neural|enhanced|premium/i
     const preferred = compatible.find((voice) => female.test(voice.name) && natural.test(voice.name))
       ?? compatible.find((voice) => female.test(voice.name))
-    active.voice = available.find((voice) => voice.voiceURI === voiceURI)
+    active.voice = available.find((voice) => voice.voiceURI === voiceURI && voice.lang.split("-")[0] === active.lang.split("-")[0])
       ?? preferred ?? compatible.find((voice) => voice.lang === active.lang)
       ?? compatible[0] ?? null
     if (active.voice) active.lang = active.voice.lang

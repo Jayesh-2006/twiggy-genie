@@ -28,12 +28,12 @@ def is_approval(message: str) -> bool:
     return "?" not in message and normalize_reply(message) in {
         "yes", "yes please", "confirm", "confirmed", "confirm order", "confirm the order",
         "yes confirm", "yes place order", "yes place the order", "yes go ahead", "go ahead", "proceed",
-        "yes i confirm", "yes i approve", "approve", "confirm final order", "yes confirm final order",
+        "haan", "ha", "han", "haan ji", "haan kar do", "हाँ", "हां", "हाँ कर दो", "yes i confirm", "yes i approve", "approve", "confirm final order", "yes confirm final order",
     }
 
 
 def is_decline(message: str) -> bool:
-    return normalize_reply(message) in {"no", "no thanks", "no thank you", "cancel", "cancel checkout", "don't order", "do not order"}
+    return normalize_reply(message) in {"nahi", "nahin", "नहीं", "नही", "no", "no thanks", "no thank you", "cancel", "cancel checkout", "don't order", "do not order"}
 
 
 def preview_current(preview: PreviewResponse, cart, profile_version: int) -> bool:

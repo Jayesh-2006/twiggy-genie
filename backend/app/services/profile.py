@@ -57,6 +57,7 @@ async def update_profile(session: AsyncSession, identity: Identity, form: Profil
             for field, value in changes.items():
                 setattr(profile, field, value)
             profile.version += 1
+            state.cart.version += 1  # Invalidate cart edits approved against the previous profile.
             profile.updated_at = datetime.now(timezone.utc)
 
         # Validate using the new profile, while retaining any incompatible items for correction.

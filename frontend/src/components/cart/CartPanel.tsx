@@ -93,16 +93,6 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
   }
 
   const active = cart.active_constraints
-  const hasTempConstraints = Boolean(
-    active.diet ||
-      active.allergens.length > 0 ||
-      active.budget_paise != null ||
-      active.budget_override_paise != null ||
-      active.max_price_paise != null ||
-      active.max_eta != null ||
-      active.spice_min != null,
-  )
-
   return (
     <div className="flex flex-col gap-3.5">
       {/* Restaurant header */}
@@ -178,13 +168,12 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
         </div>
       )}
 
-      {/* Order budget: saved, temporary, and effective */}
       <CartBudgetCard cart={cart} />
 
       {/* Active diet / allergen / ETA / spice pills */}
       {(cart.constraints.diet ||
         cart.constraints.allergens.length > 0 ||
-        (hasTempConstraints && (active.max_eta != null || active.spice_min != null))) && (
+        active.max_eta != null || active.spice_min != null) && (
         <div className="flex flex-wrap gap-1.5">
           {cart.constraints.diet && (
             <Badge tone="success">{formatDiet(cart.constraints.diet)}</Badge>
@@ -194,12 +183,12 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
               No {formatAllergen(a)}
             </Badge>
           ))}
-          {hasTempConstraints && active.max_eta != null && (
+          {active.max_eta != null && (
             <Badge tone="info" className="tabular-nums">
               ≤ {active.max_eta}m
             </Badge>
           )}
-          {hasTempConstraints && active.spice_min != null && (
+          {active.spice_min != null && (
             <Badge tone="info" className="tabular-nums">
               Spice ≥ {active.spice_min}
             </Badge>
@@ -366,7 +355,7 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
         open={confirmClearOpen}
         onClose={() => setConfirmClearOpen(false)}
         title="Clear your cart?"
-        subtitle="All items and temporary order filters will be removed."
+        subtitle="All items, the meal budget and order filters will be removed."
         maxWidthClass="max-w-sm"
       >
         <div className="flex justify-end gap-2 pt-2">

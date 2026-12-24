@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { CART_QUERY_KEY } from '../hooks/useCart'
+import { newerCart, CART_QUERY_KEY } from '../hooks/useCart'
 import { ApiError, api, formatApiError } from '../lib/api'
 import { ALLERGEN_OPTIONS, CITIES, CUISINES, DIET_OPTIONS, DIET_RANK } from '../lib/config'
 import {
@@ -116,7 +116,7 @@ export function ProfilePage() {
     mutationFn: (payload: ProfilePatch) => api.updateProfile(payload),
     onSuccess: (res) => {
       setProfile(res)
-      queryClient.setQueryData(CART_QUERY_KEY, res.cart)
+      queryClient.setQueryData<typeof res.cart>(CART_QUERY_KEY, previous => newerCart(previous, res.cart))
       void queryClient.invalidateQueries({ queryKey: ['restaurants'] })
       setCurrentPassword('')
       setFormError(null)

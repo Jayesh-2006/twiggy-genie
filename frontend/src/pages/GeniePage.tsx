@@ -376,7 +376,7 @@ export function GeniePage() {
                 <div className="flex gap-1.5">
                   <button
                     type="button"
-                    disabled={isPendingPreviewStale}
+                    disabled={isPendingPreviewStale || isRecovering}
                     onClick={() => void sendMessage('yes')}
                     className="rounded-lg bg-[#e85d26] px-2.5 py-1 font-semibold text-white hover:bg-[#cf4c19] disabled:opacity-40"
                   >

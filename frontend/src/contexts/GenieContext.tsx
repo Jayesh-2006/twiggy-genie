@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './AuthContext'
-import { CART_QUERY_KEY } from '../hooks/useCart'
+import { CART_QUERY_KEY, newerCart } from '../hooks/useCart'
 import { ApiError, api, formatApiError, openAuthenticatedStream } from '../lib/api'
 import { createTurnId, describeToolError, humanizeToolName } from '../lib/format'
 import { consumeSseStream } from '../lib/sse'
@@ -139,7 +139,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     async (targetId: string, options?: { silent?: boolean }) => {
       const ownerId = activeUserRef.current
       if (!ownerId) return
-      const epoch = sessionEpochRef.current
+      if (isStreamingRef.current && !options?.silent) return
+      const epoch = options?.silent ? sessionEpochRef.current : ++sessionEpochRef.current
       if (!options?.silent) setIsLoadingHistory(true)
       setStreamError(null)
       try {
@@ -157,10 +158,12 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         if (activeUserRef.current !== ownerId || sessionEpochRef.current !== epoch) return
         if (err instanceof ApiError && err.status === 404) {
           setConversations(removeSavedConversation(ownerId, targetId))
-          setConversationId(null)
-          writeActiveConversationId(ownerId, null)
-          setMessages([])
-          setPendingPreview(null)
+          if (conversationIdRef.current === targetId) {
+            setConversationId(null)
+            writeActiveConversationId(ownerId, null)
+            setMessages([])
+            setPendingPreview(null)
+          }
         }
         setStreamError({
           message: formatApiError(err),
@@ -220,6 +223,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     sessionEpochRef.current += 1
     abortRef.current?.abort()
     abortRef.current = null
+    conversationIdRef.current = null
+    pendingPreviewRef.current = null
     setConversationId(null)
     setMessages([])
     setPendingPreview(null)
@@ -418,7 +423,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
               case 'cart_updated': {
                 const payload = parsed as unknown as ChatCartUpdatedEvent
                 if (payload.cart) {
-                  queryClient.setQueryData<CartResponse>(CART_QUERY_KEY, payload.cart)
+                  queryClient.setQueryData<CartResponse>(CART_QUERY_KEY, previous => newerCart(previous, payload.cart!))
                 } else if (payload.refresh_required) {
                   void queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY })
                 }
@@ -586,6 +591,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     abortRef.current = null
     setIsStreaming(false)
     setLiveTools([])
+    setMessages(prev => prev.map(m => m.isStreaming ? { ...m, isStreaming: false, text: m.text || "Stopped waiting for updates." } : m))
+    void queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY })
     if (conversationIdRef.current) {
       setStreamError({
         message:
@@ -594,7 +601,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         code: 'LISTENING_STOPPED',
       })
     }
-  }, [])
+  }, [queryClient])
 
   // Expose logout helper safety via AuthContext clearing session storage
   const value = useMemo<GenieContextValue>(

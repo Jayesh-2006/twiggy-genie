@@ -13,6 +13,10 @@ import type {
 
 export const CART_QUERY_KEY = ['cart'] as const
 
+export function newerCart(previous: CartResponse | undefined, next: CartResponse): CartResponse {
+  return previous && previous.id === next.id && previous.version > next.version ? previous : next
+}
+
 export function useCart(options?: { poll?: boolean }) {
   const { isAuthenticated } = useAuth()
   const poll = options?.poll ?? true
@@ -20,6 +24,7 @@ export function useCart(options?: { poll?: boolean }) {
   return useQuery<CartResponse>({
     queryKey: CART_QUERY_KEY,
     queryFn: api.getCart,
+    structuralSharing: (oldData, newData) => newerCart(oldData as CartResponse | undefined, newData as CartResponse),
     enabled: isAuthenticated,
     staleTime: 2_000,
     refetchOnWindowFocus: true,
@@ -32,7 +37,7 @@ export function useCartMutations() {
   const { showToast } = useToast()
 
   const applyCart = (cart: CartResponse) => {
-    queryClient.setQueryData(CART_QUERY_KEY, cart)
+    queryClient.setQueryData<CartResponse>(CART_QUERY_KEY, previous => newerCart(previous, cart))
   }
 
   const handleMutationError = (err: unknown) => {
