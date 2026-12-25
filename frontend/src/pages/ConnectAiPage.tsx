@@ -142,25 +142,25 @@ export function ConnectAiPage() {
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold tracking-wide text-[#5a5048] uppercase">
               MCP Inspector 2.0.0 CLI (verified)
             </h3>
             <CopyButton value={inspectorCommand} label="Copy command" />
           </div>
-          <pre className="soft-scroll overflow-x-auto rounded-xl bg-[#1f1a17] p-4 font-mono text-xs leading-relaxed text-[#f7f2ea]">
+          <pre className="soft-scroll overflow-x-auto rounded-xl border border-[#2f2824] bg-[#1f1a17] p-4 font-mono text-xs leading-relaxed text-[#f7f2ea]">
             {inspectorCommand}
           </pre>
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold tracking-wide text-[#5a5048] uppercase">
               Generic Streamable HTTP header configuration
             </h3>
             <CopyButton value={genericConfig} label="Copy JSON" />
           </div>
-          <pre className="soft-scroll overflow-x-auto rounded-xl bg-[#1f1a17] p-4 font-mono text-xs leading-relaxed text-[#f7f2ea]">
+          <pre className="soft-scroll overflow-x-auto rounded-xl border border-[#2f2824] bg-[#1f1a17] p-4 font-mono text-xs leading-relaxed text-[#f7f2ea]">
             {genericConfig}
           </pre>
         </div>
@@ -189,7 +189,7 @@ export function ConnectAiPage() {
           {MCP_TOOLS.map((tool) => (
             <li
               key={tool.name}
-              className="rounded-xl border border-[#efe9df] bg-[#faf7f2]/70 p-3.5"
+              className="rounded-xl border border-[#efe9df] bg-[#faf7f2]/70 p-3.5 transition-colors hover:border-[#dfd6c8] hover:bg-[#faf7f2]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <code className="font-mono text-xs font-bold text-[#1f1a17]">{tool.name}</code>

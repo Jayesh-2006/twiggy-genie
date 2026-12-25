@@ -462,7 +462,7 @@ export function ProfilePage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#efe9df] pt-4">
           <p className="text-[11px] text-[#867b72]">
-            Saving invalidates any pending checkout preview and revalidates your cart.
+            Saving refreshes your cart and clears any unconfirmed checkout preview.
           </p>
           <Button
             type="submit"
@@ -617,13 +617,21 @@ export function ProfilePage() {
                   <h3 className="text-xs font-bold tracking-wide text-[#5a5048] uppercase">
                     Frequently ordered dishes
                   </h3>
-                  <ul className="space-y-1.5 text-xs">
+                  <ul className="space-y-2">
                     {learned.favorite_dishes.map((item) => (
-                      <li key={item.dish_id} className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-[#1f1a17]">{item.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-[#867b72]">
-                          {item.dish_id} · {Math.round(item.score * 100)}%
-                        </span>
+                      <li key={item.dish_id} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium text-[#1f1a17]">{item.name}</span>
+                          <span className="shrink-0 text-[#867b72] tabular-nums">
+                            {Math.round(item.score * 100)}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[#f2ece2]">
+                          <div
+                            className="h-1.5 rounded-full bg-[#b86e0c]"
+                            style={{ width: `${Math.max(4, Math.round(item.score * 100))}%` }}
+                          />
+                        </div>
                       </li>
                     ))}
                   </ul>

@@ -170,28 +170,41 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
 
       <CartBudgetCard cart={cart} />
 
-      {/* Active diet / allergen / ETA / spice pills */}
+      {/* Effective dietary preferences & active order filters (distinct from item labels) */}
       {(cart.constraints.diet ||
         cart.constraints.allergens.length > 0 ||
-        active.max_eta != null || active.spice_min != null) && (
-        <div className="flex flex-wrap gap-1.5">
-          {cart.constraints.diet && (
-            <Badge tone="success">{formatDiet(cart.constraints.diet)}</Badge>
+        active.max_eta != null ||
+        active.spice_min != null) && (
+        <div className="space-y-1.5">
+          {(cart.constraints.diet || cart.constraints.allergens.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-[#6b6057]">
+                Your dietary preferences:
+              </span>
+              {cart.constraints.diet && (
+                <Badge tone="neutral">{formatDiet(cart.constraints.diet)}</Badge>
+              )}
+              {cart.constraints.allergens.map((a) => (
+                <Badge key={a} tone="neutral">
+                  No {formatAllergen(a)}
+                </Badge>
+              ))}
+            </div>
           )}
-          {cart.constraints.allergens.map((a) => (
-            <Badge key={a} tone="neutral">
-              No {formatAllergen(a)}
-            </Badge>
-          ))}
-          {active.max_eta != null && (
-            <Badge tone="info" className="tabular-nums">
-              ≤ {active.max_eta}m
-            </Badge>
-          )}
-          {active.spice_min != null && (
-            <Badge tone="info" className="tabular-nums">
-              Spice ≥ {active.spice_min}
-            </Badge>
+          {(active.max_eta != null || active.spice_min != null) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-[#6b6057]">Active filters:</span>
+              {active.max_eta != null && (
+                <Badge tone="info" className="tabular-nums">
+                  ≤ {active.max_eta}m
+                </Badge>
+              )}
+              {active.spice_min != null && (
+                <Badge tone="info" className="tabular-nums">
+                  Spice ≥ {active.spice_min}
+                </Badge>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -209,7 +222,7 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium leading-snug text-[#1f1a17]">{item.name}</p>
                   <p className="mt-0.5 text-[11px] text-[#867b72] tabular-nums">
-                    {formatPaise(item.unit_price_paise)} each · {item.dish_id}
+                    {formatPaise(item.unit_price_paise)} each
                   </p>
                   {itemViolations.map((msg, i) => (
                     <p key={i} className="mt-1 text-[11px] font-medium text-[#b42318]">
@@ -297,15 +310,19 @@ export function CartPanel({ compact = false, onNavigate }: CartPanelProps) {
 
       {/* Totals */}
       <div className="space-y-1.5 border-t border-[#efe9df] pt-3">
+        <div className="flex items-center justify-between text-xs text-[#6b6057]">
+          <span>Items ({cart.items.reduce((sum, item) => sum + item.quantity, 0)})</span>
+          <span className="tabular-nums">{formatPaise(cart.total_paise, { exact: true })}</span>
+        </div>
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-[#5a5048]">Item total</span>
+          <span className="font-semibold text-[#1f1a17]">Item total</span>
           <span className="font-display text-base font-bold text-[#1f1a17] tabular-nums">
             {formatPaise(cart.total_paise, { exact: true })}
           </span>
         </div>
         {cart.total_paise > 200_000 && (
-          <p className="rounded-lg bg-[#fef4df] px-2.5 py-1.5 text-[11px] text-[#7a4706]">
-            Orders above ₹2,000 require an extra approval step at checkout.
+          <p className="rounded-lg border border-[#f1d59c] bg-[#fef4df] px-2.5 py-1.5 text-[11px] text-[#7a4706]">
+            Orders above ₹2,000 ask for one extra confirmation step before placing.
           </p>
         )}
       </div>

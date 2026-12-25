@@ -9,7 +9,7 @@ import type { OrderResponse } from '../types/api'
 import { ReplaceCartModal } from '../components/cart/ReplaceCartModal'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
-import { EmptyState, ErrorBanner, Spinner } from '../components/ui/Feedback'
+import { EmptyState, ErrorBanner, OrderListSkeleton } from '../components/ui/Feedback'
 
 const PAGE_SIZE = 15
 
@@ -79,7 +79,7 @@ export function OrdersPage() {
       </div>
 
       {ordersQuery.isLoading ? (
-        <Spinner label="Loading your orders…" />
+        <OrderListSkeleton count={4} />
       ) : ordersQuery.isError ? (
         <ErrorBanner
           title="Could not load orders"
@@ -129,8 +129,8 @@ export function OrdersPage() {
                         <Badge tone={meta.tone}>{meta.label}</Badge>
                       </div>
                       <p className="text-xs text-[#6b6057]">
-                        {formatDateTime(order.placed_at)} · Restaurant {order.restaurant_id} ·{' '}
-                        {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                        {formatDateTime(order.placed_at)} · {itemCount}{' '}
+                        {itemCount === 1 ? 'item' : 'items'}
                       </p>
                     </div>
 
@@ -207,8 +207,8 @@ export function OrdersPage() {
           open={Boolean(reorderTarget)}
           onClose={() => setReorderTarget(null)}
           title="Reorder into cart?"
-          currentRestaurantName={cart.restaurant?.name ?? cart.restaurant_id ?? 'another restaurant'}
-          nextRestaurantName={`Order #${shortOrderId(reorderTarget.order.order_id)} (${reorderTarget.order.restaurant_id})`}
+          currentRestaurantName={cart.restaurant?.name ?? 'another restaurant'}
+          nextRestaurantName={`Order #${shortOrderId(reorderTarget.order.order_id)}`}
           confirmLabel="Replace cart & reorder"
           error={reorderTarget.error}
           loading={replaceCart.isPending}

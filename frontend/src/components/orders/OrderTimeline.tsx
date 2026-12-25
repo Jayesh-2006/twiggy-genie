@@ -28,7 +28,7 @@ export function OrderTimeline({ status, timeline }: OrderTimelineProps) {
           <li key={step.status} className="relative flex gap-3.5 pb-6 last:pb-0">
             {!isLast && (
               <span
-                className={`absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 ${
+                className={`absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 transition-colors ${
                   reached && !isCurrent ? 'bg-[#1e7a4c]' : 'bg-[#e5dccf]'
                 }`}
                 aria-hidden="true"
@@ -37,13 +37,13 @@ export function OrderTimeline({ status, timeline }: OrderTimelineProps) {
 
             <div className="relative z-10 mt-0.5 shrink-0">
               {reached ? (
-                <CheckCircle2
-                  className={`h-6 w-6 rounded-full bg-white ${
-                    isCurrent
-                      ? 'text-[#e85d26] ring-4 ring-[#fff1e9]'
-                      : 'text-[#1e7a4c]'
-                  }`}
-                />
+                isCurrent ? (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#fff1e9] ring-4 ring-[#fff1e9]/70">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#e85d26]" />
+                  </span>
+                ) : (
+                  <CheckCircle2 className="h-6 w-6 rounded-full bg-white text-[#1e7a4c]" />
+                )
               ) : (
                 <Circle className="h-6 w-6 rounded-full bg-white text-[#d5cbbd]" />
               )}
@@ -51,14 +51,21 @@ export function OrderTimeline({ status, timeline }: OrderTimelineProps) {
 
             <div className="flex flex-1 flex-wrap items-start justify-between gap-2 pt-0.5">
               <div>
-                <p
-                  className={`text-sm font-semibold ${
-                    reached ? 'text-[#1f1a17]' : 'text-[#9a8e82]'
-                  }`}
-                >
-                  {step.label}
-                </p>
-                <p className="text-xs text-[#6b6057]">{step.description}</p>
+                <div className="flex items-center gap-2">
+                  <p
+                    className={`text-sm font-semibold ${
+                      reached ? 'text-[#1f1a17]' : 'text-[#9a8e82]'
+                    }`}
+                  >
+                    {step.label}
+                  </p>
+                  {isCurrent && (
+                    <span className="rounded-full bg-[#fff1e9] px-2 py-0.5 text-[10px] font-semibold text-[#c24616]">
+                      In progress
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-[#6b6057]">{step.description}</p>
               </div>
               {occurredAt && (
                 <span className="text-xs font-medium text-[#6b6057] tabular-nums">

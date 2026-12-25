@@ -36,9 +36,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isGeniePage = location.pathname === '/genie'
 
   return (
-    <div className="min-h-screen bg-[#faf7f2] text-[#1f1a17]">
+    <div
+      className={
+        isGeniePage
+          ? 'flex h-dvh flex-col overflow-hidden bg-[#faf7f2] text-[#1f1a17]'
+          : 'flex min-h-screen flex-col bg-[#faf7f2] text-[#1f1a17]'
+      }
+    >
       {/* Desktop & mobile top bar */}
-      <header className="sticky top-0 z-40 border-b border-[#e8e0d3] bg-[#faf7f2]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 shrink-0 border-b border-[#e8e0d3] bg-[#faf7f2]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-6">
             <button
@@ -191,14 +197,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Main page content */}
-      <main className={isGeniePage ? 'pb-16 md:pb-0' : 'mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-6 md:pb-10'}>
+      <main
+        className={
+          isGeniePage
+            ? 'min-h-0 flex-1 overflow-hidden pb-16 md:pb-0'
+            : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-10'
+        }
+      >
         {children}
       </main>
 
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#e8e0d3] bg-white/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-5 border-t border-[#e8e0d3] bg-white/95 backdrop-blur-md md:hidden"
       >
         {[
           { to: '/explore', label: 'Explore', icon: Compass },
@@ -211,20 +223,28 @@ export function AppShell({ children }: { children: ReactNode }) {
             key={to}
             to={to}
             className={({ isActive }) =>
-              `relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
+              `relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                 isActive ? 'text-[#e85d26]' : 'text-[#6b6057]'
               }`
             }
           >
-            <span className="relative">
-              <Icon className="h-5 w-5" />
-              {badge != null && badge > 0 && (
-                <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#e85d26] px-1 text-[9px] font-bold text-white tabular-nums">
-                  {badge}
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`relative flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                    isActive ? 'bg-[#fff1e9]' : ''
+                  }`}
+                >
+                  <Icon className="h-[19px] w-[19px]" />
+                  {badge != null && badge > 0 && (
+                    <span className="absolute right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#e85d26] px-1 text-[9px] font-bold text-white tabular-nums">
+                      {badge}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            <span>{label}</span>
+                <span className={isActive ? 'font-semibold' : ''}>{label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -244,7 +264,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center justify-between border-b border-[#efe9df] px-5 py-4">
               <div>
                 <h2 className="font-display text-lg font-semibold text-[#1f1a17]">Your Cart</h2>
-                <p className="text-xs text-[#6b6057]">Always in sync with Browse and Genie</p>
+                <p className="text-xs text-[#6b6057]">Always in sync with Explore and Genie</p>
               </div>
               <button
                 type="button"

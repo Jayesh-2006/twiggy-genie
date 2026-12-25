@@ -145,9 +145,24 @@ export function OrderDetailPage() {
       </div>
 
       {justPlaced && order.status !== 'CANCELLED' && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-[#bde0cb] bg-[#e9f5ee] px-4 py-3 text-sm font-medium text-[#145836]">
-          <CheckCircle2 className="h-5 w-5 shrink-0" />
-          Order placed! Follow your simulated delivery updates below.
+        <div className="animate-fade-in-up flex flex-col gap-3 rounded-2xl border border-[#bde0cb] bg-[#e9f5ee] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1e7a4c] text-white">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-display text-sm font-bold text-[#145836]">
+                Order #{shortOrderId(order.order_id)} confirmed!
+              </p>
+              <p className="mt-0.5 text-xs text-[#256746]">
+                Follow live simulated delivery updates below.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 self-start rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#145836] tabular-nums sm:self-center">
+            <Clock className="h-3.5 w-3.5 text-[#1e7a4c]" />
+            ETA ~{order.eta_minutes} min
+          </span>
         </div>
       )}
 
@@ -158,7 +173,7 @@ export function OrderDetailPage() {
           action={
             canReconnect ? (
               <Button size="sm" variant="secondary" onClick={reconnect}>
-                Reconnect stream
+                Reconnect updates
               </Button>
             ) : undefined
           }
@@ -177,9 +192,10 @@ export function OrderDetailPage() {
               </h1>
               <Badge tone={meta.tone}>{meta.label}</Badge>
             </div>
-            <p className="mt-1 font-mono text-[11px] text-[#867b72]">{order.order_id}</p>
             <p className="mt-1 text-xs text-[#6b6057]">
-              Placed {formatDateTime(order.placed_at)} · Restaurant {order.restaurant_id}
+              Placed {formatDateTime(order.placed_at)} ·{' '}
+              {order.items.reduce((sum, item) => sum + item.quantity, 0)}{' '}
+              {order.items.reduce((sum, item) => sum + item.quantity, 0) === 1 ? 'item' : 'items'}
             </p>
           </div>
 
@@ -248,7 +264,7 @@ export function OrderDetailPage() {
                   </span>
                 </div>
                 <p className="text-[11px] text-[#867b72] tabular-nums">
-                  {item.dish_id} · {formatPaise(item.unit_price_paise)} each
+                  {formatPaise(item.unit_price_paise)} each
                   {item.allergens.length > 0
                     ? ` · Allergens: ${item.allergens.map(formatAllergen).join(', ')}`
                     : ''}
@@ -295,8 +311,8 @@ export function OrderDetailPage() {
           open={Boolean(reorderModal)}
           onClose={() => setReorderModal(null)}
           title="Reorder into cart?"
-          currentRestaurantName={cart.restaurant?.name ?? cart.restaurant_id ?? 'another restaurant'}
-          nextRestaurantName={`Order #${shortOrderId(order.order_id)} (${order.restaurant_id})`}
+          currentRestaurantName={cart.restaurant?.name ?? 'another restaurant'}
+          nextRestaurantName={`Order #${shortOrderId(order.order_id)}`}
           confirmLabel="Replace cart & reorder"
           error={reorderModal.error}
           loading={replaceCart.isPending}

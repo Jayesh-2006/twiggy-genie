@@ -92,6 +92,35 @@ export function formatTimeOnly(iso: string | null | undefined): string {
   }).format(date)
 }
 
+export function formatChatTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+export function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const diffSec = Math.round((Date.now() - date.getTime()) / 1000)
+  if (diffSec < 45) return 'Just now'
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`
+  const now = new Date()
+  const isToday = date.toDateString() === now.toDateString()
+  if (isToday) return formatChatTime(iso)
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${formatChatTime(iso)}`
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+}
+
 export function formatCountdown(expiresAt: string, nowMs: number): { label: string; expired: boolean; remainingSec: number } {
   const target = new Date(expiresAt).getTime()
   const remainingSec = Math.max(0, Math.floor((target - nowMs) / 1000))
@@ -172,18 +201,18 @@ export function humanizeToolName(name: string): string {
     search_restaurants: 'Searching matching restaurants',
     get_menu: 'Reading restaurant menu',
     add_to_cart: 'Adding item to cart',
-    set_cart_budget: 'Updating temporary cart budget',
+    set_cart_budget: 'Updating your meal budget',
     update_cart_item: 'Updating item quantity',
     swap_cart_item: 'Swapping item in cart',
     clear_cart: 'Clearing your cart',
     replace_cart: 'Replacing cart items',
-    preview_order: 'Preparing checkout summary',
+    preview_order: 'Preparing order summary',
     place_order: 'Placing your order',
     track_order: 'Checking order status',
     get_order_history: 'Loading past orders',
     cancel_order: 'Cancelling your order',
     update_profile: 'Updating your profile',
-    unavailable_tool: 'Blocked unavailable action',
+    unavailable_tool: 'Action not available',
   }
   return labels[name] ?? name.replace(/_/g, ' ')
 }

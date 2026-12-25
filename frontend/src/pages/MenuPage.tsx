@@ -13,7 +13,7 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { CuisineArt } from '../components/ui/CuisineArt'
 import { DietMark, SpiceIndicator } from '../components/ui/DietMark'
-import { EmptyState, ErrorBanner, Spinner } from '../components/ui/Feedback'
+import { EmptyState, ErrorBanner, MenuSkeleton } from '../components/ui/Feedback'
 
 export function MenuPage() {
   const { restaurantId = '' } = useParams()
@@ -47,7 +47,7 @@ export function MenuPage() {
   })
 
   if (menuQuery.isLoading) {
-    return <Spinner label="Loading restaurant menu…" />
+    return <MenuSkeleton />
   }
 
   if (menuQuery.isError) {
@@ -126,7 +126,6 @@ export function MenuPage() {
               <h1 className="font-display text-2xl font-bold tracking-tight text-[#1f1a17]">
                 {restaurant.name}
               </h1>
-              <span className="font-mono text-xs text-[#867b72]">{restaurant.id}</span>
               <Badge tone={restaurant.is_open ? 'success' : 'danger'}>
                 {restaurant.is_open ? 'Open now' : 'Closed'}
               </Badge>
@@ -260,16 +259,13 @@ export function MenuPage() {
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <DietMark vegType={dish.veg_type} jainFriendly={dish.jain_friendly} />
-                          <h2 className="font-display text-sm font-semibold text-[#1f1a17] sm:text-base">
-                            {dish.name}
-                          </h2>
-                        </div>
-                        <p className="font-mono text-[11px] text-[#867b72]">{dish.id}</p>
+                      <div className="min-w-0 flex flex-wrap items-center gap-2">
+                        <DietMark vegType={dish.veg_type} jainFriendly={dish.jain_friendly} />
+                        <h2 className="font-display text-sm font-semibold text-[#1f1a17] sm:text-base">
+                          {dish.name}
+                        </h2>
                       </div>
-                      <span className="font-display text-base font-bold text-[#1f1a17] tabular-nums">
+                      <span className="font-display shrink-0 text-base font-bold text-[#1f1a17] tabular-nums">
                         {formatPaise(dish.price_paise)}
                       </span>
                     </div>
@@ -300,7 +296,7 @@ export function MenuPage() {
 
                   <div className="flex items-center justify-end border-t border-[#f2ece2] pt-3">
                     {qty > 0 ? (
-                      <div className="inline-flex items-center rounded-xl border border-[#e85d26] bg-[#fff1e9]">
+                      <div className="inline-flex overflow-hidden items-center rounded-xl border border-[#e85d26] bg-[#fff1e9]">
                         <button
                           type="button"
                           disabled={isBusy || !canModify}

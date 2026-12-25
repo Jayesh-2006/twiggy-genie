@@ -264,10 +264,10 @@ export function CheckoutPage() {
               loading={createPreview.isPending}
               onClick={() => createPreview.mutate()}
             >
-              Generate checkout preview
+              Review order summary
             </Button>
             <p className="text-center text-xs text-[#867b72]">
-              Previewing never places an order or clears your cart.
+              Reviewing never places an order or clears your cart.
             </p>
           </div>
         </section>
@@ -298,13 +298,13 @@ export function CheckoutPage() {
               <div>
                 <h2 className="font-display text-sm font-bold text-[#1f1a17]">
                   {preview.approval_stage === 2
-                    ? 'High-Value Final Approval (Stage 2 of 2)'
+                    ? 'Step 2 of 2 · Final confirmation'
                     : preview.requires_additional_approval
-                      ? 'High-Value Initial Approval (Stage 1 of 2)'
-                      : 'Confirm Your Order'}
+                      ? 'Step 1 of 2 · Confirm high-value order'
+                      : 'Confirm your order'}
                 </h2>
                 <p className="text-[11px] text-[#5a5048]">
-                  Preview valid for 5 minutes
+                  Price summary held for 5 minutes
                 </p>
               </div>
             </div>
@@ -314,6 +314,13 @@ export function CheckoutPage() {
               {isStaleVersion ? 'Order changed' : countdown.expired ? 'Expired' : `Expires in ${countdown.label}`}
             </Badge>
           </div>
+
+          {preview.requires_additional_approval && !isStaleVersion && !countdown.expired && (
+            <div className="grid grid-cols-2 gap-1.5 bg-[#fef9ec] px-5 py-2" aria-hidden="true">
+              <div className="h-1.5 rounded-full bg-[#b86e0c]" />
+              <div className={`h-1.5 rounded-full ${preview.approval_stage === 2 ? 'bg-[#b86e0c]' : 'bg-[#f1dfbb]'}`} />
+            </div>
+          )}
 
           <div className="space-y-5 p-5 sm:p-6">
             {/* Delivery snapshot */}
@@ -465,7 +472,7 @@ export function CheckoutPage() {
                     setCheckoutError(null)
                   }}
                 >
-                  Cancel preview
+                  Go back
                 </Button>
               </div>
             )}

@@ -33,7 +33,7 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { CuisineArt } from '../components/ui/CuisineArt'
 import { DietMark } from '../components/ui/DietMark'
-import { EmptyState, ErrorBanner, Spinner } from '../components/ui/Feedback'
+import { EmptyState, ErrorBanner, RestaurantGridSkeleton } from '../components/ui/Feedback'
 
 const PAGE_SIZE = 12
 
@@ -182,23 +182,23 @@ export function ExplorePage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e85d26]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#ffbf9f]">
               <Sparkles className="h-3.5 w-3.5" />
-              Genie AI Assistant
+              Ask Genie
             </div>
             <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
               What are you craving in {city}?
             </h1>
             <p className="text-xs text-[#cfc5ba] sm:text-sm">
-              Tell Genie what you're craving, your budget, or allergies — it finds matching dishes and updates your cart.
+              Share your craving, budget, or allergies — Genie finds matching dishes and updates your cart.
             </p>
           </div>
 
-          <form onSubmit={handleGenieLaunch} className="flex w-full gap-2 lg:max-w-lg">
+          <form onSubmit={handleGenieLaunch} className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-lg">
             <input
               type="text"
               value={geniePrompt}
               onChange={(e) => setGeniePrompt(e.target.value)}
               placeholder='Try: "Veg dinner under ₹350 without peanuts"'
-              className="h-11 flex-1 rounded-xl border border-white/15 bg-white/10 px-3.5 text-sm text-white placeholder:text-[#b5a99d] focus:border-[#e85d26] focus:bg-white/15 focus:outline-none"
+              className="h-11 w-full rounded-xl border border-white/15 bg-white/10 px-3.5 text-sm text-white placeholder:text-[#b5a99d] transition focus:border-[#e85d26] focus:bg-white/15 focus:outline-none sm:flex-1"
             />
             <Button type="submit" size="lg" className="shrink-0">
               Ask Genie
@@ -260,7 +260,7 @@ export function ExplorePage() {
         </div>
 
         {/* Cuisine chips */}
-        <div className="soft-scroll flex gap-2 overflow-x-auto pb-1">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => {
@@ -482,7 +482,7 @@ export function ExplorePage() {
 
       {/* Results grid */}
       {searchQuery.isLoading ? (
-        <Spinner label="Finding eligible restaurants…" />
+        <RestaurantGridSkeleton count={6} />
       ) : searchQuery.isError ? (
         <ErrorBanner
           title="Could not load restaurants"
@@ -515,7 +515,7 @@ export function ExplorePage() {
               return (
                 <article
                   key={restaurant.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-[#e8e0d3] bg-white shadow-xs transition hover:border-[#d4c7b5] hover:shadow-md hover:shadow-[#1f1a17]/5"
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-[#e8e0d3] bg-white shadow-xs transition duration-150 hover:-translate-y-0.5 hover:border-[#d4c7b5] hover:shadow-md hover:shadow-[#1f1a17]/5"
                 >
                   <Link
                     to={`/restaurants/${encodeURIComponent(restaurant.id)}?city=${encodeURIComponent(city)}`}
