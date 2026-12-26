@@ -1,6 +1,26 @@
+import os
+from urllib.parse import urlsplit
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Literal
+
+
+def mcp_allowlist(variable: str, *, origins: bool) -> list[str]:
+    entries = [value.strip() for value in os.getenv(variable, "").split(",") if value.strip()]
+    for entry in entries:
+        url = urlsplit(entry if origins else f"//{entry}")
+        if (
+            (origins and url.scheme not in {"http", "https"})
+            or not url.hostname
+            or url.username is not None
+            or url.path or url.query or url.fragment
+            or "*" in entry or any(char.isspace() for char in entry)
+            or url.port == 0
+        ):
+            raise ValueError(f"{variable} requires exact hosts or HTTP(S) origins without wildcards or paths")
+    return entries
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")

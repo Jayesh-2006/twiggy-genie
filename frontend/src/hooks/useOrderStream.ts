@@ -28,6 +28,8 @@ export function useOrderStream(orderId: string | undefined): UseOrderStreamResul
   const [canReconnect, setCanReconnect] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const retryCountRef = useRef(0)
+  const lastOrderIdRef = useRef<string | undefined>(undefined)
+  const lastProgressKeyRef = useRef<string | null>(null)
 
   const applyOrder = useCallback(
     (updated: OrderResponse) => {
@@ -48,7 +50,12 @@ export function useOrderStream(orderId: string | undefined): UseOrderStreamResul
   }, [])
 
   useEffect(() => {
-    setOrder(null)
+    if (lastOrderIdRef.current !== orderId) {
+      lastOrderIdRef.current = orderId
+      retryCountRef.current = 0
+      lastProgressKeyRef.current = null
+      setOrder(null)
+    }
     if (!orderId) return
     const controller = new AbortController()
     let reconnectTimer: number | undefined
@@ -68,7 +75,6 @@ export function useOrderStream(orderId: string | undefined): UseOrderStreamResul
         )
         if (controller.signal.aborted) return
         setConnectionState('live')
-        retryCountRef.current = 0
 
         await consumeSseStream(
           response,
@@ -78,6 +84,11 @@ export function useOrderStream(orderId: string | undefined): UseOrderStreamResul
               const parsed = JSON.parse(data) as Record<string, unknown>
               if (event === 'order_updated' && parsed.order) {
                 const updated = parsed.order as OrderResponse
+                const progressKey = `${updated.order_id}:${updated.status}:${updated.timeline.length}`
+                if (lastProgressKeyRef.current !== null && lastProgressKeyRef.current !== progressKey) {
+                  retryCountRef.current = 0
+                }
+                lastProgressKeyRef.current = progressKey
                 applyOrder(updated)
                 if (TERMINAL_STATUSES.has(updated.status)) {
                   reachedTerminal = true

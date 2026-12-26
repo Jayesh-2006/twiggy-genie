@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from mcp import types
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
@@ -15,6 +16,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.auth import Identity, authenticate_token, bearer, unauthorized
+from app.config import mcp_allowlist
 from app.models import User, UserProfile
 from app.schemas.auth import ProfileChanges, ProfileResponse, RequestModel
 from app.schemas.cart import AddCartItem, CartBudgetRequest, CartResponse, DishId, ReplaceCart, SetCartItem, SwapCartItem, Version, UpdateCartArguments, ClearCartArguments
@@ -250,5 +252,21 @@ def create_mcp(app: FastAPI) -> tuple[Server, ASGIApp]:
         "Twiggy Genie", version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool,
         instructions="Use authenticated commerce tools and real dataset IDs. Respect all returned eligibility constraints and require separate explicit user confirmations for checkout and high-value approval.",
     )
-    transport = server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True)
+    # Genie uses port 8000 directly. The local nginx proxy forwards Host without a port.
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "127.0.0.1:8000", "localhost:8000", "127.0.0.1", "localhost",
+            *mcp_allowlist("MCP_ALLOWED_HOSTS", origins=False),
+        ],
+        allowed_origins=[
+            "http://127.0.0.1:8000", "http://localhost:8000",
+            "http://127.0.0.1:8080", "http://localhost:8080",
+            *mcp_allowlist("MCP_ALLOWED_ORIGINS", origins=True),
+        ],
+    )
+    transport = server.streamable_http_app(
+        streamable_http_path="/mcp", stateless_http=True, json_response=True,
+        transport_security=security,
+    )
     return server, BearerMCP(app, transport)

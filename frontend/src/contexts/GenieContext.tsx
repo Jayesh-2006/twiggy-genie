@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './AuthContext'
 import { CART_QUERY_KEY, newerCart } from '../hooks/useCart'
 import { ApiError, api, formatApiError, openAuthenticatedStream } from '../lib/api'
+import { getActiveProposalTurnId, isProposalMessage, resolveApprovalTurnId } from '../lib/approval'
 import { createTurnId, describeToolError, humanizeToolName } from '../lib/format'
 import { consumeSseStream } from '../lib/sse'
 import {
@@ -60,11 +61,16 @@ export interface GenieStreamError {
   code?: string
 }
 
+interface SendMessageOptions {
+  approvalTurnId?: string | null
+}
+
 interface GenieContextValue {
   conversations: SavedConversationMeta[]
   conversationId: string | null
   messages: ChatDisplayMessage[]
   pendingPreview: CheckoutPreview | null
+  approvalTurnId: string | null
   draftInput: string
   setDraftInput: (value: string) => void
   isLoadingHistory: boolean
@@ -72,8 +78,11 @@ interface GenieContextValue {
   isRecovering: boolean
   liveTools: LiveToolStep[]
   streamError: GenieStreamError | null
-  sendMessage: (rawMessage: string) => Promise<void>
-  loadConversation: (targetId: string, options?: { silent?: boolean }) => Promise<void>
+  sendMessage: (rawMessage: string, options?: SendMessageOptions) => Promise<void>
+  loadConversation: (
+    targetId: string,
+    options?: { silent?: boolean; preserveError?: boolean; awaitRelated?: boolean },
+  ) => Promise<void>
   startNewConversation: () => void
   deleteSavedConversation: (targetId: string) => void
   recoverCurrentConversation: (targetId: string) => Promise<void>
@@ -92,6 +101,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatDisplayMessage[]>([])
   const [pendingPreview, setPendingPreview] = useState<CheckoutPreview | null>(null)
+  const [approvalTurnId, setApprovalTurnId] = useState<string | null>(null)
   const [draftInput, setDraftInputState] = useState('')
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isStreaming, setIsStreaming] = useState(false)
@@ -109,8 +119,11 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   conversationIdRef.current = conversationId
   const pendingPreviewRef = useRef<CheckoutPreview | null>(null)
   pendingPreviewRef.current = pendingPreview
+  const approvalTurnIdRef = useRef<string | null>(null)
+  approvalTurnIdRef.current = approvalTurnId
   const isStreamingRef = useRef(false)
   isStreamingRef.current = isStreaming
+  const isLoadingHistoryRef = useRef(false)
 
   const setDraftInput = useCallback((value: string) => {
     setDraftInputState(value)
@@ -136,33 +149,55 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const loadConversation = useCallback(
-    async (targetId: string, options?: { silent?: boolean }) => {
+    async (
+      targetId: string,
+      options?: { silent?: boolean; preserveError?: boolean; awaitRelated?: boolean },
+    ) => {
       const ownerId = activeUserRef.current
       if (!ownerId) return
       if (isStreamingRef.current && !options?.silent) return
       const epoch = options?.silent ? sessionEpochRef.current : ++sessionEpochRef.current
-      if (!options?.silent) setIsLoadingHistory(true)
-      setStreamError(null)
+      if (!options?.silent) {
+        isLoadingHistoryRef.current = true
+        setIsLoadingHistory(true)
+      }
+      if (!options?.preserveError) setStreamError(null)
       try {
         const data = await api.getConversation(targetId)
         if (activeUserRef.current !== ownerId || sessionEpochRef.current !== epoch) return
+        conversationIdRef.current = data.conversation_id
+        pendingPreviewRef.current = data.pending_preview
         setConversationId(data.conversation_id)
         writeActiveConversationId(ownerId, data.conversation_id)
         setMessages(data.messages)
         setPendingPreview(data.pending_preview)
+        const nextApprovalTurnId = getActiveProposalTurnId(data.messages)
+        approvalTurnIdRef.current = nextApprovalTurnId
+        setApprovalTurnId(nextApprovalTurnId)
         const firstUserMsg = data.messages.find((m) => m.role === 'user')?.text ?? 'Conversation'
         saveConversationMeta(ownerId, data.conversation_id, firstUserMsg)
-        void queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY })
-        void queryClient.invalidateQueries({ queryKey: ['orders'] })
+        if (options?.awaitRelated) {
+          await Promise.allSettled([
+            queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY }),
+            queryClient.invalidateQueries({ queryKey: ['orders'] }),
+          ])
+        } else {
+          void queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY })
+          void queryClient.invalidateQueries({ queryKey: ['orders'] })
+        }
       } catch (err) {
         if (activeUserRef.current !== ownerId || sessionEpochRef.current !== epoch) return
         if (err instanceof ApiError && err.status === 404) {
           setConversations(removeSavedConversation(ownerId, targetId))
           if (conversationIdRef.current === targetId) {
+            conversationIdRef.current = null
+            pendingPreviewRef.current = null
+            approvalTurnIdRef.current = null
             setConversationId(null)
             writeActiveConversationId(ownerId, null)
             setMessages([])
             setPendingPreview(null)
+            setApprovalTurnId(null)
           }
         }
         setStreamError({
@@ -171,6 +206,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         })
       } finally {
         if (!options?.silent && activeUserRef.current === ownerId && sessionEpochRef.current === epoch) {
+          isLoadingHistoryRef.current = false
           setIsLoadingHistory(false)
         }
       }
@@ -188,6 +224,10 @@ export function GenieProvider({ children }: { children: ReactNode }) {
 
     abortRef.current?.abort()
     abortRef.current = null
+    isLoadingHistoryRef.current = false
+    conversationIdRef.current = null
+    pendingPreviewRef.current = null
+    approvalTurnIdRef.current = null
     setIsStreaming(false)
     setIsRecovering(false)
     setIsLoadingHistory(false)
@@ -195,6 +235,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     setStreamError(null)
     setMessages([])
     setPendingPreview(null)
+    setApprovalTurnId(null)
     setConversationId(null)
 
     if (!userId) {
@@ -223,15 +264,19 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     sessionEpochRef.current += 1
     abortRef.current?.abort()
     abortRef.current = null
+    isLoadingHistoryRef.current = false
     conversationIdRef.current = null
     pendingPreviewRef.current = null
+    approvalTurnIdRef.current = null
     setConversationId(null)
     setMessages([])
     setPendingPreview(null)
+    setApprovalTurnId(null)
     setLiveTools([])
     setStreamError(null)
     setIsStreaming(false)
     setIsRecovering(false)
+    setIsLoadingHistory(false)
     setDraftInputState('')
     if (activeUserRef.current) {
       writeActiveConversationId(activeUserRef.current, null)
@@ -274,25 +319,35 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   )
 
   const sendMessage = useCallback(
-    async (rawMessage: string) => {
+    async (rawMessage: string, options?: SendMessageOptions) => {
       const ownerId = activeUserRef.current
       const trimmed = rawMessage.trim()
-      if (!ownerId || !trimmed || isStreamingRef.current) return
+      if (!ownerId || !trimmed || isStreamingRef.current || isLoadingHistoryRef.current) return
 
       const epoch = sessionEpochRef.current
       const turnId = createTurnId()
       const nowIso = new Date().toISOString()
       const assistantPlaceholderId = `stream-${turnId}`
       const previousPendingPreview = pendingPreviewRef.current
+      const previousApprovalTurnId = approvalTurnIdRef.current
       const requestedConversationId = conversationIdRef.current
+      const approvalRef = resolveApprovalTurnId({
+        conversationId: requestedConversationId,
+        message: trimmed,
+        activeProposalTurnId: previousApprovalTurnId,
+        explicitApprovalTurnId: options?.approvalTurnId,
+      })
 
       const isCurrentTurn = () =>
         activeUserRef.current === ownerId && sessionEpochRef.current === epoch
 
       setStreamError(null)
       setLiveTools([])
-      // Backend consumes any pending preview as soon as the new turn is claimed.
+      // Backend consumes any pending preview or proposal as soon as the new turn is claimed.
+      pendingPreviewRef.current = null
+      approvalTurnIdRef.current = null
       setPendingPreview(null)
+      setApprovalTurnId(null)
       setIsStreaming(true)
 
       const userMsg: ChatDisplayMessage = {
@@ -351,13 +406,22 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       }
 
       try {
+        const requestBody: {
+          turn_id: string
+          conversation_id?: string
+          message: string
+          approval_turn_id?: string
+        } = {
+          turn_id: turnId,
+          conversation_id: requestedConversationId ?? undefined,
+          message: trimmed,
+        }
+        if (approvalRef) {
+          requestBody.approval_turn_id = approvalRef
+        }
         const response = await openAuthenticatedStream('/api/chat', {
           method: 'POST',
-          body: {
-            turn_id: turnId,
-            conversation_id: requestedConversationId ?? undefined,
-            message: trimmed,
-          },
+          body: requestBody,
           signal: controller.signal,
         })
 
@@ -457,10 +521,31 @@ export function GenieProvider({ children }: { children: ReactNode }) {
                 resolvedConversationId = payload.conversation_id
                 setConversationId(payload.conversation_id)
                 writeActiveConversationId(ownerId, payload.conversation_id)
+                const completedToolCalls = toolSteps.map((step) => ({
+                  name: step.name,
+                  ok: step.status === 'ok',
+                  code: step.code ?? null,
+                }))
+                const nextApprovalTurnId = isProposalMessage({
+                  role: 'assistant',
+                  preview: streamedPreview,
+                  tool_calls: completedToolCalls,
+                  text: streamedText,
+                })
+                  ? payload.turn_id
+                  : null
+                approvalTurnIdRef.current = nextApprovalTurnId
+                setApprovalTurnId(nextApprovalTurnId)
                 setMessages((prev) =>
                   prev.map((m) =>
                     m.id === assistantPlaceholderId
-                      ? { ...m, isStreaming: false, liveTools: [...toolSteps] }
+                      ? {
+                          ...m,
+                          turn_id: payload.turn_id,
+                          tool_calls: completedToolCalls,
+                          isStreaming: false,
+                          liveTools: [...toolSteps],
+                        }
                       : m,
                   ),
                 )
@@ -533,18 +618,47 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           setMessages((prev) =>
             prev.filter((m) => m.id !== userMsg.id && m.id !== assistantPlaceholderId),
           )
-          if (err.status === 409 || err.status === 422) {
-            if (err.code === 'TURN_IN_PROGRESS' && requestedConversationId) {
-              await recoverCurrentConversation(requestedConversationId)
-            } else {
-              setPendingPreview(previousPendingPreview)
+          if (err.status === 409 && err.code === 'STALE_APPROVAL') {
+            pendingPreviewRef.current = null
+            approvalTurnIdRef.current = null
+            setPendingPreview(null)
+            setApprovalTurnId(null)
+            setStreamError({
+              message: formatApiError(err),
+              code: err.code,
+              checkCart: true,
+            })
+            if (requestedConversationId) {
+              setIsRecovering(true)
+              try {
+                await loadConversation(requestedConversationId, {
+                  silent: true,
+                  preserveError: true,
+                  awaitRelated: true,
+                })
+              } finally {
+                if (isCurrentTurn()) {
+                  setIsRecovering(false)
+                }
+              }
             }
+          } else {
+            if (err.status === 409 || err.status === 422) {
+              if (err.code === 'TURN_IN_PROGRESS' && requestedConversationId) {
+                await recoverCurrentConversation(requestedConversationId)
+              } else {
+                pendingPreviewRef.current = previousPendingPreview
+                approvalTurnIdRef.current = previousApprovalTurnId
+                setPendingPreview(previousPendingPreview)
+                setApprovalTurnId(previousApprovalTurnId)
+              }
+            }
+            setStreamError({
+              message: formatApiError(err),
+              code: err.code,
+              checkCart: err.code === 'TURN_ALREADY_SUBMITTED' || err.code === 'TURN_INTERRUPTED',
+            })
           }
-          setStreamError({
-            message: formatApiError(err),
-            code: err.code,
-            checkCart: err.code === 'TURN_ALREADY_SUBMITTED' || err.code === 'TURN_INTERRUPTED',
-          })
         } else {
           setStreamError({
             message:
@@ -578,7 +692,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [queryClient, recoverCurrentConversation, saveConversationMeta],
+    [loadConversation, queryClient, recoverCurrentConversation, saveConversationMeta],
   )
 
   const clearPendingPreview = useCallback(() => {
@@ -610,6 +724,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       conversationId,
       messages,
       pendingPreview,
+      approvalTurnId,
       draftInput,
       setDraftInput,
       isLoadingHistory,
@@ -630,6 +745,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       conversationId,
       messages,
       pendingPreview,
+      approvalTurnId,
       draftInput,
       setDraftInput,
       isLoadingHistory,

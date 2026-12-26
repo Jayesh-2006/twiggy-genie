@@ -7,11 +7,11 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.agent.checkout import CheckoutPreview
+from app.agent.checkout import CheckoutPreview, is_approval, is_decline
 from app.agent.context import TurnContext
 from app.agent.executor import TURN_TIMEOUT, TurnError, TurnTrace, run_turn
 from app.agent.llm import create_model
@@ -37,6 +37,14 @@ class ChatRequest(RequestModel):
     conversation_id: UUID | None = None
     turn_id: UUID
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    approval_turn_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_approval_reference(self):
+        if self.approval_turn_id is not None:
+            if self.conversation_id is None or not (is_approval(self.message) or is_decline(self.message)):
+                raise ValueError("approval_turn_id requires a conversation and a standalone approval or decline")
+        return self
 
 
 class ToolCallSummary(BaseModel):
@@ -138,6 +146,17 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
             await session.flush()
 
     recent = await recent_messages(session, conversation.id, 24)
+    # A pending proposal always belongs to the latest assistant reply. Check it
+    # under the conversation lock before claiming the turn or consuming state.
+    if form.approval_turn_id is not None:
+        has_proposal = "pending_checkout" in conversation.state or "pending_cart_action" in conversation.state
+        latest = recent[-1] if recent else None
+        if (not has_proposal or latest is None or latest.role != "assistant"
+                or latest.content["turn_id"] != str(form.approval_turn_id)):
+            raise api_error(
+                409, "STALE_APPROVAL", "This proposal is no longer current. Refresh the conversation before responding.",
+                {"conversation_id": str(conversation.id), "turn_id": str(form.turn_id)},
+            )
     previous_reply = recent[-1].content["text"] if recent and recent[-1].role == "assistant" else ""
     # Preserve conversational requirements and recommendations in their original roles.
     history = [

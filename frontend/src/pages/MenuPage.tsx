@@ -34,7 +34,14 @@ export function MenuPage() {
   const priceInvalid = maxPrice.trim() !== '' && !isValidInrInput(maxPrice)
 
   const menuQuery = useQuery({
-    queryKey: ['menu', restaurantId, requestedCity, query.trim(), maxPrice, spiceMin],
+    queryKey: [
+      'menu',
+      restaurantId,
+      requestedCity,
+      query.trim(),
+      priceInvalid ? '' : maxPrice.trim(),
+      spiceMin,
+    ],
     queryFn: () =>
       api.getMenu(restaurantId, {
         city: requestedCity,
@@ -43,6 +50,11 @@ export function MenuPage() {
         spice_min: spiceMin || undefined,
         limit: 100,
       }),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === restaurantId &&
+      previousQuery?.queryKey[2] === requestedCity
+        ? previousData
+        : undefined,
     enabled: Boolean(restaurantId) && !priceInvalid,
   })
 

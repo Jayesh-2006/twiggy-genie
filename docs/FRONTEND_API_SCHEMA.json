@@ -2531,7 +2531,7 @@
           },
           "quantity": {
             "type": "integer",
-            "maximum": 2147483647.0,
+            "maximum": 100.0,
             "minimum": 1.0,
             "title": "Quantity",
             "default": 1
@@ -3014,6 +3014,18 @@
             "maxLength": 4000,
             "minLength": 1,
             "title": "Message"
+          },
+          "approval_turn_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Turn Id"
           }
         },
         "additionalProperties": false,
@@ -4475,7 +4487,7 @@
           },
           "quantity": {
             "type": "integer",
-            "maximum": 2147483647.0,
+            "maximum": 100.0,
             "minimum": 1.0,
             "title": "Quantity",
             "default": 1
@@ -4708,7 +4720,7 @@
         "properties": {
           "quantity": {
             "type": "integer",
-            "maximum": 2147483647.0,
+            "maximum": 100.0,
             "minimum": 0.0,
             "title": "Quantity"
           },
@@ -4899,7 +4911,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 2147483647.0,
+                "maximum": 100.0,
                 "minimum": 1.0
               },
               {

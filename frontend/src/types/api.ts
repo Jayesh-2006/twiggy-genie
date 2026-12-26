@@ -398,6 +398,7 @@ export interface ChatRequest {
   conversation_id?: string | null
   turn_id: string
   message: string
+  approval_turn_id?: string | null
 }
 
 export interface ToolCallSummary {

@@ -64,6 +64,7 @@ export function GeniePage() {
     conversationId,
     messages,
     pendingPreview,
+    approvalTurnId,
     draftInput,
     setDraftInput,
     isLoadingHistory,
@@ -142,13 +143,18 @@ export function GeniePage() {
     const initialPrompt = (location.state as { initialPrompt?: string } | null)?.initialPrompt
     if (!initialPrompt) return
     navigate('/genie', { replace: true, state: null })
-    if (isStreaming) {
+    if (isStreaming || isLoadingHistory) {
       setDraftInput(initialPrompt)
-      showToast('Genie is finishing your previous reply — your message is ready below.', 'info')
+      showToast(
+        isStreaming
+          ? 'Genie is finishing your previous reply — your message is ready below.'
+          : 'Loading your previous chat — your message is ready below.',
+        'info',
+      )
     } else {
       void sendMessage(initialPrompt)
     }
-  }, [location.state, navigate, isStreaming, sendMessage, setDraftInput, showToast])
+  }, [location.state, navigate, isStreaming, isLoadingHistory, sendMessage, setDraftInput, showToast])
 
   const scrollToBottom = (behavior: ScrollBehavior = 'auto') => {
     const el = scrollContainerRef.current
@@ -207,7 +213,7 @@ export function GeniePage() {
   const handleSubmit = (e?: FormEvent) => {
     e?.preventDefault()
     const trimmed = draftInput.trim()
-    if (!trimmed || isStreaming || voice.listening) return
+    if (!trimmed || isStreaming || isLoadingHistory || voice.listening) return
     setDraftInput('')
     isNearBottomRef.current = true
     void sendMessage(trimmed)
@@ -241,16 +247,24 @@ export function GeniePage() {
   }
 
   // Only the latest assistant message carrying a preview can host the active pending approval buttons
-  const lastPreviewMessageId = [...messages]
+  const lastPreviewMessage = [...messages]
     .reverse()
-    .find((m) => m.role === 'assistant' && Boolean(m.preview))?.id
+    .find((m) => m.role === 'assistant' && Boolean(m.preview))
+  const activePreviewTurnId =
+    lastPreviewMessage && approvalTurnId === lastPreviewMessage.turn_id
+      ? lastPreviewMessage.turn_id
+      : null
+
+  const currentProfileVersion = cart
+    ? Math.max(cart.profile_version, profile?.version ?? 0)
+    : null
 
   const isPendingPreviewStale = Boolean(
     pendingPreview &&
       cart &&
-      profile &&
+      currentProfileVersion !== null &&
       (pendingPreview.summary.version !== cart.version ||
-        pendingPreview.summary.profile_version !== profile.version),
+        pendingPreview.summary.profile_version !== currentProfileVersion),
   )
 
   const voiceBusy = isStreaming || isRecovering || isLoadingHistory
@@ -520,7 +534,7 @@ export function GeniePage() {
                     <button
                       key={prompt}
                       type="button"
-                      disabled={isStreaming}
+                      disabled={isStreaming || isLoadingHistory}
                       onClick={() => void sendMessage(prompt)}
                       className="group flex items-start gap-3 rounded-2xl border border-[#e5dccf] bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#e85d26] hover:bg-[#fffaf6] disabled:opacity-50"
                     >
@@ -543,14 +557,20 @@ export function GeniePage() {
                   key={msg.id}
                   message={msg}
                   activePendingPreview={pendingPreview}
-                  isLastAssistantPreview={msg.id === lastPreviewMessageId}
+                  isLastAssistantPreview={
+                    msg.id === lastPreviewMessage?.id && approvalTurnId === msg.turn_id
+                  }
                   isPreviewStale={isPendingPreviewStale}
                   actionsDisabled={voiceBusy}
                   canSpeak={voice.canSpeak && !voice.listening}
                   isPlaying={voice.speaking && playingMessageId === msg.id}
                   onToggleSpeak={handleTogglePlayReply}
-                  onApprovePreview={() => void sendMessage('yes')}
-                  onDeclinePreview={() => void sendMessage('no')}
+                  onApprovePreview={() =>
+                    void sendMessage('yes', { approvalTurnId: msg.turn_id })
+                  }
+                  onDeclinePreview={() =>
+                    void sendMessage('no', { approvalTurnId: msg.turn_id })
+                  }
                 />
               ))
             )}
@@ -595,7 +615,7 @@ export function GeniePage() {
         {/* Composer */}
         <div className="border-t border-[#e8e0d3] bg-white px-3 py-2.5 sm:px-6 sm:py-3">
           <form onSubmit={handleSubmit} className="mx-auto max-w-3xl space-y-2">
-            {pendingPreview && !isStreaming && (
+            {pendingPreview && activePreviewTurnId && !isStreaming && !isLoadingHistory && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f1d59c] bg-[#fef4df] px-3 py-2 text-xs text-[#7a4706]">
                 <span className="font-medium">
                   {pendingPreview.approval_stage === 2
@@ -608,7 +628,9 @@ export function GeniePage() {
                   <button
                     type="button"
                     disabled={isPendingPreviewStale || isRecovering}
-                    onClick={() => void sendMessage('yes')}
+                    onClick={() =>
+                      void sendMessage('yes', { approvalTurnId: activePreviewTurnId })
+                    }
                     className="rounded-lg bg-[#e85d26] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#cf4c19] disabled:opacity-40"
                   >
                     {pendingPreview.requires_additional_approval &&
@@ -618,8 +640,11 @@ export function GeniePage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void sendMessage('no')}
-                    className="rounded-lg border border-[#e0c794] bg-white px-2.5 py-1 text-xs font-medium text-[#7a4706] transition hover:bg-[#fffaf0]"
+                    disabled={isRecovering}
+                    onClick={() =>
+                      void sendMessage('no', { approvalTurnId: activePreviewTurnId })
+                    }
+                    className="rounded-lg border border-[#e0c794] bg-white px-2.5 py-1 text-xs font-medium text-[#7a4706] transition hover:bg-[#fffaf0] disabled:opacity-40"
                   >
                     Decline
                   </button>
@@ -767,7 +792,7 @@ export function GeniePage() {
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={!draftInput.trim() || voice.listening}
+                    disabled={!draftInput.trim() || voice.listening || isLoadingHistory}
                     icon={<Send className="h-3.5 w-3.5" />}
                     aria-label="Send message"
                     className="h-9 shrink-0 rounded-xl px-3.5"

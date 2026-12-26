@@ -70,7 +70,7 @@ export function configureApiAuth(
 
 function buildUrl(path: string, query?: URLSearchParams): string {
   const qs = query?.toString()
-  return `${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`
+  return `${path}${qs ? `?${qs}` : ''}`
 }
 
 export async function parseErrorResponse(response: Response): Promise<ApiError> {
