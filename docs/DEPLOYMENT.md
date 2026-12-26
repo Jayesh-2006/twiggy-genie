@@ -2,7 +2,33 @@
 
 Twiggy Genie runs as three lightweight components: a PostgreSQL 16 database, a containerized FastAPI backend (serving REST, SSE, Genie, and `/mcp`), and a static React/Vite frontend (served by nginx in Docker or any static hosting platform with SPA rewrites).
 
-This guide is cloud-provider-agnostic. No deployment URLs or paid services are assumed or provisioned yet.
+## Live deployment
+
+| Service | Public address |
+|---|---|
+| Vercel web app | [twiggy-genie-rho-flame.vercel.app](https://twiggy-genie-rho-flame.vercel.app) |
+| Render backend | [twiggy-genie-api-qwcv.onrender.com](https://twiggy-genie-api-qwcv.onrender.com) |
+| Authenticated MCP | [Streamable HTTP endpoint](https://twiggy-genie-api-qwcv.onrender.com/mcp) |
+
+The backend uses Neon PostgreSQL. Free-tier cold starts can delay initial requests. For this deployment, use the Vercel origin for `CORS_ORIGINS`, the Render origin for `VITE_API_BASE_URL` and the full MCP endpoint for `VITE_MCP_URL`.
+
+## Deployed MCP smoke test
+
+On 26 December 2026, the Python MCP SDK 2.4.0 passed **24/24 smoke checks** against Render using two fresh evaluator accounts and protocol `2025-11-25`. This was a separate test from the [local intent benchmark](EVALUATION.md). The first 24 checks ran through account B’s history lookup. Two final reads verified account A’s state, bringing the total to **26/26 passing observations**. The table lists client-side timings in milliseconds, in call order.
+
+| Checks | Observed result | ms |
+|---|---|---|
+| Health, readiness | HTTP 200 for both | 1516, 265 |
+| Vercel preflight on evaluator token and MCP routes | HTTP 200, exact origin, POST, Authorization and Content-Type allowed | 110, 156 |
+| Anonymous initialization | HTTP 401, `INVALID_BEARER` | 125 |
+| Issue token and initialize for A, then B | Two authenticated sessions | 140, 250, 141, 203 |
+| List tools | All 17 expected names and object input schemas | 360 |
+| A views cart, searches, reads menu | Empty cart, restaurant R109, dish D2721 | 531, 344, 265 |
+| A adds and views item, B views cart | A has one ₹92 item, B has a distinct empty cart | 250, 391, 687 |
+| A previews, A submits a random ID, B submits A’s ID | Matching preview, both invalid attempts rejected with `CONFIRMATION_NOT_FOUND` | 250, 203, 188 |
+| A places, tracks and cancels | `PLACED`, `PLACED`, `CANCELLED` | 375, 141, 437 |
+| B tracks A’s order and checks history | `ORDER_NOT_FOUND`, empty history | 141, 156 |
+| A views cart and tracks again | Empty cart, cancellation persisted | 141, 156 |
 
 ## Container Images and Compose Topology
 
@@ -31,13 +57,13 @@ The repository includes production-style Dockerfiles and `compose.yaml`:
 | `GENIE_TIMEOUT_SECONDS` | No | `20` | Per-model-request timeout in seconds |
 | `GENIE_MAX_RETRIES` | No | `2` | SDK-level retry count passed to `ChatGoogleGenerativeAI` |
 | `GENIE_THINKING_LEVEL` | No | `medium` | One of `minimal`, `low`, `medium`, `high` |
-| `CORS_ORIGINS` | Separate-origin frontend | empty | Comma-separated exact allowed frontend origins (e.g., `https://app.example.com`). Allows `GET, POST, PATCH, PUT, DELETE, OPTIONS` and `Authorization, Content-Type, Accept`; exposes `Mcp-Session-Id`. |
+| `CORS_ORIGINS` | Separate-origin frontend | empty | Comma-separated exact allowed frontend origins (e.g., `https://twiggy-genie-rho-flame.vercel.app`). Allows `GET, POST, PATCH, PUT, DELETE, OPTIONS` and `Authorization, Content-Type, Accept`; exposes `Mcp-Session-Id`. |
 | `MCP_ALLOWED_HOSTS` | Public MCP | empty | Comma-separated public backend hostnames as received in the HTTP Host header. Include a port only when forwarded. |
 | `MCP_ALLOWED_ORIGINS` | Browser MCP clients | empty | Comma-separated trusted HTTP(S) origins including scheme and any non-default port. |
 
 ### MCP hostname and origin validation
 
-Set `MCP_ALLOWED_HOSTS` on Render to the actual service hostname, for example `twiggy-genie.onrender.com`. Add any custom domain used by clients. Omit the scheme, path, trailing slash and wildcards. Restart the backend after changing these settings.
+Set `MCP_ALLOWED_HOSTS` on Render to `twiggy-genie-api-qwcv.onrender.com`. Add any custom domain used by clients. Omit the scheme, path, trailing slash and wildcards. Restart the backend after changing these settings.
 
 The server always accepts Genie’s loopback host on port 8000 and the local nginx proxy’s portless loopback host. Local browser origins on ports 8000 and 8080 are included. An external client sending a bearer header without an Origin needs only the public hostname. For a browser client calling MCP directly, add its exact origin to both `MCP_ALLOWED_ORIGINS` and `CORS_ORIGINS`. The web app uses REST and SSE for its own requests.
 
@@ -55,7 +81,7 @@ With valid credentials, an unknown host returns HTTP 421 and an untrusted Origin
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `VITE_API_BASE_URL` | Separate-origin builds | empty (same-origin) | Deployed backend origin with no trailing slash (e.g., `https://api.example.com`). Leave empty when proxied via nginx or Vite dev server. |
+| `VITE_API_BASE_URL` | Separate-origin builds | empty (same-origin) | Deployed backend origin with no trailing slash (e.g., `https://twiggy-genie-api-qwcv.onrender.com`). Leave empty when proxied via nginx or Vite dev server. |
 | `VITE_MCP_URL` | No | `${VITE_API_BASE_URL}/mcp` when configured, otherwise `http://127.0.0.1:8000/mcp` in dev or the current origin's `/mcp` in production | Public remote `/mcp` URL displayed on the **Connect AI** page |
 | `VITE_DEV_PROXY_TARGET` | No (dev only) | `http://127.0.0.1:8000` | Proxy target used only by `npm run dev` |
 

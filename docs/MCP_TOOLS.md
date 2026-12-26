@@ -28,7 +28,7 @@ For hosted access, the operator must add the public backend hostname to `MCP_ALL
 ## Client Connection Instructions
 
 - **Local endpoint:** `http://127.0.0.1:8000/mcp`
-- **Deployed endpoint:** `<DEPLOYED_BACKEND_URL>/mcp` *(deployment pending; placeholder)*
+- **Deployed endpoint:** `https://twiggy-genie-api-qwcv.onrender.com/mcp` · [External SDK smoke test](DEPLOYMENT.md#deployed-mcp-smoke-test)
 
 ### MCP Inspector 2.0.0 CLI (verified locally)
 
@@ -41,7 +41,7 @@ npx @modelcontextprotocol/inspector@2.0.0 --cli http://127.0.0.1:8000/mcp \
   --method tools/list
 ```
 
-MCP Inspector `2.0.0` (protocol `2025-11-25`) was verified locally against `/mcp` for session initialization, tool listing, and authenticated tool calls. Compatibility with other third-party clients has not been verified; any client supporting stateless JSON Streamable HTTP with a custom `Authorization: Bearer` header can use the configuration below.
+MCP Inspector `2.0.0` (protocol `2025-11-25`) was verified locally against `/mcp` for session initialization, tool listing, and authenticated tool calls. The Python SDK was verified against the deployed endpoint. Adapt the example to your client's configuration format. It must support stateless JSON Streamable HTTP and a custom `Authorization: Bearer` header.
 
 ### Generic Streamable HTTP Client Config
 
