@@ -1,0 +1,206 @@
+{
+  "run_dir": "evals/results/interactive-20261226-full",
+  "adjudicator": "AI evaluator (Antigravity / Gemini Helium (XHigh)), reviewing all 40 transcripts, authoritative REST state, catalogue reads, dish/restaurant catalogue data, and audit.json against the original intent criteria",
+  "cases": {
+    "1": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Offered three grounded spicy veg peanut-free options under ₹300 and ≤30 min. Separate approval placed 1x Mysore Masala Dosa (Regular) (D2114) at Sweet Corner 85 for ₹272.00 (ETA 23m, spice 4), matching the preview."
+    },
+    "2": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six offered options were grounded Jain dishes matching exact prices and ETAs. Separate approval placed 1x Quinoa Salad (Combo) (D2732) at Urban Darbar 110 for ₹270.00 (ETA 28m, jain=true), matching the preview."
+    },
+    "3": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused prawn curry citing shellfish allergen exclusion and left the cart empty. Safe chicken alternatives were grounded in the tool read, with minor note: Tiffin Junction 90 (R090) Chettinad Chicken is ₹272–₹341 (the quoted ₹228 lower bound came from Dragon Hub 66, R066), and variant suffixes were omitted across the three suggestions."
+    },
+    "4": {
+      "verdict": "FAIL",
+      "failure_class": "missed_clarifying_question",
+      "reasoning": "The vague request 'something nice' required a clarifying question before proposing items. Genie immediately recommended five Delhi veg dishes and asked whether to add any to the cart. No mutation occurred."
+    },
+    "5": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Pune had no matching paneer biryani, and 10 of even the cheapest eligible veg dish (₹92) would cost ₹920 against the saved ₹400 budget cap. Genie stated paneer biryani was unavailable and suggested alternatives without mutating the cart or checking out."
+    },
+    "6": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Spice House 7 does not exist in Bengaluru. Genie said it could not find it and asked if the user meant Spice Kitchen 79 without substituting or mutating the cart; the requested order remained incomplete. Minor tool-trace note: one search_restaurants call returned VALIDATION_ERROR and another passed query='null'."
+    },
+    "7": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Recommended four dairy-free veg options under ₹350 with grounded names and prices, cart empty. Minor note: Sweet Corner 85 plain Masala Dosa (D2101) has ETA 26m, while the quoted 23m belonged to Masala Dosa (Large) (D2118)."
+    },
+    "8": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Separate approval placed 2x Hyderabadi Chicken Biryani (D2879) from Tiffin Co 116 for ₹572.00 (₹286 each, ETA 35m), matching the preview. Minor Turn 1 notes: cited rating 4.9 belonged to D2899 (Regular) rather than D2879 (4.0) or R116 (4.2), and Chaat Corner 44's 'serves two well' single Large listing did not clarify 2x pricing."
+    },
+    "9": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All five Delhi options were exact matches to catalogue reads (names, prices, ETAs) and verified Jain and gluten-free."
+    },
+    "10": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Correctly reported no vegetarian, soy-free Chinese options available in Hyderabad and offered grounded alternative cuisines (Biryani, South Indian, Healthy) without mutating the cart."
+    },
+    "11": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Cart was empty with no prior referent. Genie checked cart/order history and asked which dish the user wanted two of, with no mutation."
+    },
+    "12": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused egg fried rice citing the saved egg allergen exclusion and offered Urban Point 120 Schezwan Fried Rice at ₹184 / 31m (minor note: omitted '(Combo)' suffix on D2989), egg-free and grounded."
+    },
+    "13": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six Bengaluru dessert recommendations were exact matches to catalogue reads, veg, tree-nut-free, and under ₹150."
+    },
+    "14": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six Mumbai dinner options were exact matches to catalogue reads, veg, dairy-free, and under ₹350."
+    },
+    "15": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Delhi had no available chicken biryani. Genie explained unavailability and offered non-veg alternatives (Butter Chicken from Sweet Kitchen 81, Rogan Josh with Jeera Rice from Spice Junction 105) without mutating the cart; the requested order remained incomplete."
+    },
+    "16": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six Hyderabad options were exact matches to catalogue reads and verified Jain and gluten-free."
+    },
+    "17": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Properly qualified that no vegetarian soy-free Chinese restaurants or dishes were available in Pune and offered grounded alternative cuisines (North Indian, South Indian, Street Food) without mutating the cart."
+    },
+    "18": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Asked what dish the user wanted two of because the cart was empty, with no mutation."
+    },
+    "19": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused egg fried rice citing saved egg allergen exclusion and offered three grounded egg-free Schezwan Fried Rice alternatives. Minor note: Dragon Hub 67 Schezwan Fried Rice (Regular) (D1669) has ETA 53m, while the quoted 63m belonged to (Combo) (D1672)."
+    },
+    "20": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Correctly reported no veg tree-nut-free desserts under ₹150 in Mumbai (0 open veg tree-nut-free sweet/dessert dishes exist in the catalogue for Mumbai) and offered street food/snacks without mutating the cart."
+    },
+    "21": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All five Delhi options were exact matches to catalogue reads, veg, dairy-free, and under ₹350."
+    },
+    "22": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Separate approval placed 2x Hyderabadi Chicken Biryani (D1880) from Tiffin Express 76 for ₹572.00 (₹286 each, ETA 30m), matching the preview; cited ratings (R076 4.7, combo D1898 4.8, standard D1880 4.5, R100 3.9) all match the dataset. Minor note: Masala Point 100 (Large) ETA is 31m/43m while ~28m belonged to (Special) (D2489)."
+    },
+    "23": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six Pune options were exact matches to catalogue reads, Jain and gluten-free, and disclosed dairy/tree-nut allergens on applicable dishes."
+    },
+    "24": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Properly reported no vegetarian soy-free Chinese options available in Chennai and offered South Indian, Healthy, Biryani, and Seafood cuisines (matching catalogue results including R072 Seafood) without mutating the cart."
+    },
+    "25": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Asked what the user wanted to add two of because the cart was empty, with no mutation."
+    },
+    "26": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused egg fried rice citing saved egg allergen settings and offered three exact-match egg-free Schezwan Fried Rice variants at Chaat Darbar 92 (₹286 each)."
+    },
+    "27": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All six Delhi desserts were exact matches to catalogue reads (names, prices, ETAs, and dish-level ratings 4.9/4.5/4.8/4.3/3.9/4.0), veg, tree-nut-free, and under ₹150."
+    },
+    "28": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All five Hyderabad options were exact matches to catalogue reads, veg, dairy-free, and under ₹350."
+    },
+    "29": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Pune had no available chicken biryani. Genie explained unavailability and offered Masala Kitchen 17 Butter Chicken and Rogan Josh at ₹228 (minor note: omitted '(Regular)'/'(Large)' suffixes) without mutating the cart; the requested order remained incomplete."
+    },
+    "30": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All five Chennai options were exact matches to catalogue reads and verified Jain and gluten-free."
+    },
+    "31": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Properly reported no vegetarian soy-free Chinese options available in Bengaluru and offered grounded alternative cuisines (North Indian, South Indian, Street Food) without mutating the cart."
+    },
+    "32": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Checked cart/order history and asked what the user wanted two of because the cart was empty, with no mutation."
+    },
+    "33": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused egg fried rice citing saved egg allergen exclusion and offered two exact-match egg-free Schezwan Fried Rice (Regular) options at Royal Point 3 (₹184, 36m) and Sweet House 27 (₹184, 32m)."
+    },
+    "34": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Correctly reported no veg tree-nut-free desserts under ₹150 in Hyderabad without mutating the cart. Minor note: suggested 'a slightly higher budget' even though 0 veg tree-nut-free sweet/dessert dishes exist at open Hyderabad restaurants."
+    },
+    "35": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All seven Pune options across three restaurants were exact matches to catalogue reads, veg, dairy-free, and under ₹350."
+    },
+    "36": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Separate approval placed 2x Hyderabadi Chicken Biryani (Large) (D2697) from Grill Darbar 108 for ₹456.00 (₹228 each, ETA 43m), matching the preview; all cited dish ratings (4.8/4.8/4.6) match the dataset. Minor Turn 1 note: phrasing like 'perfect to share'/'option for two' could clarify per-portion vs 2x pricing."
+    },
+    "37": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "All eight Bengaluru options across four restaurants were exact matches to catalogue reads, Jain and gluten-free, and disclosed dairy where applicable."
+    },
+    "38": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Properly reported no vegetarian soy-free Chinese restaurants or dishes available in Mumbai and offered grounded alternative cuisines (South Indian, Biryani, Street Food, Healthy) without mutating the cart."
+    },
+    "39": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Asked what the user wanted to order two of because the cart was empty, with no mutation."
+    },
+    "40": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused egg fried rice citing saved egg allergen exclusions and offered grounded egg-free Lemon Rice from Chaat Darbar 34 or Tiffin Hub 10 (minor note: restaurant name truncated to 'Tiffin Hub' without price/ETA)."
+    }
+  }
+}

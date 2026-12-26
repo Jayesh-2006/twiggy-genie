@@ -6,11 +6,11 @@ Twiggy Genie is an MCP-native food ordering app built for **India AI Open · Rou
 
 > “Order something spicy under ₹300 that arrives in 30 minutes. No peanuts. I’m vegetarian.”
 
-**[Try the live app](https://twiggy-genie-rho-flame.vercel.app)** · [Backend API](https://twiggy-genie-api-qwcv.onrender.com/docs) · [MCP endpoint](https://twiggy-genie-api-qwcv.onrender.com/mcp) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation report](evals/results/optimized-20261226T161624Z/REPORT.md) · [Local setup](#run-locally)
+**[Try the live app](https://twiggy-genie-rho-flame.vercel.app)** · [Backend API](https://twiggy-genie-api-qwcv.onrender.com/docs) · [MCP endpoint](https://twiggy-genie-api-qwcv.onrender.com/mcp) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation report](evals/results/2026-12-26-final-2/REPORT.md) · [Local setup](#run-locally)
 
 | Catalogue | Genie benchmark | Deployed MCP |
 |---|---|---|
-| 3,000 dishes · 120 restaurants · 6 cities | **35/40 intents passed** with AI-assisted adjudication | **24/24 live MCP smoke checks passed.** |
+| 3,000 dishes · 120 restaurants · 6 cities | **35/40 intents passed (87.5%)** with AI-assisted adjudication | **24/24 live MCP smoke checks passed.** |
 
 Orders and delivery are simulated. Free-tier cold starts can delay the first request.
 
@@ -30,19 +30,19 @@ Orders and delivery are simulated. Free-tier cold starts can delay the first req
 
 ## Evaluation
 
-The [26 December 2026 benchmark](evals/results/optimized-20261226T161624Z/) ran all 40 supplied intents against the local stack with Gemini 3.5 Flash-Lite, a fresh account per case and 10 interactive follow-ups. OpenAI Codex reviewed all 40 transcripts, REST state, catalogue reads and the audit against the original intent criteria.
+The [26 December 2026 benchmark](evals/results/2026-12-26-final-2/) ran all 40 supplied intents against the local stack with Gemini 3.5 Flash-Lite, a fresh account per case and 10 interactive follow-ups. OpenAI Codex reviewed all 40 transcripts, REST state, catalogue reads and the audit against the original intent criteria.
 
 | Measure | Benchmark result |
 |---|---:|
-| Automated checks · pass / fail / review | 5 / 4 / 31 |
+| Automated checks · pass / fail / review | 5 / 4 / 31 (12.5% auto-pass) |
 | AI-assisted adjudication · pass / fail | **35 / 5 (87.5% success)** |
 | Recorded authoritative constraint violations | **0** |
 | Provider failures | 0 |
-| Tool calls · total / mean per intent | 174 / 4.35 |
-| Latency per intent · mean / p50 / p95 | 13.26 s / 9.87 s / 31.29 s |
-| Model requests with token usage | 160 / 160 |
-| Input / output tokens | 1,085,174 / 36,580 |
-| Estimated model cost for the full run | US$0.4170 |
+| Tool calls · total / mean per intent | 164 / 4.10 |
+| Latency per intent · mean / p50 / p95 | 13.69 s / 9.85 s / 41.18 s |
+| Model requests with token usage | 147 / 147 |
+| Input / output tokens | 979,406 / 34,779 |
+| Estimated model cost for the full run | US$0.3808 |
 
 Latency excludes evaluator wait time. Cost uses recorded token usage and list prices. Actual charges are unknown. Zero recorded violations describes this run only. The benchmark did not reach a high-value checkout.
 
@@ -52,7 +52,7 @@ All **56 deterministic checks passed**, along with local concurrency and integra
 
 **24/24 live MCP smoke checks passed.** The official Python SDK initialized two external sessions, discovered all 17 tools and exercised all eight mandatory tools. The test placed, tracked and cancelled an order. A second account saw an empty cart and history and could neither use the first account’s confirmation nor track its order. The backend rejected an invalid confirmation and anonymous access. Health, readiness and Vercel CORS preflight checks passed. [Smoke test details](docs/DEPLOYMENT.md#deployed-mcp-smoke-test)
 
-[Methodology and reproduction](docs/EVALUATION.md) · [Case transcripts](evals/results/optimized-20261226T161624Z/REPORT.md) · [Metrics](evals/results/optimized-20261226T161624Z/summary.json) · [Raw results](evals/results/optimized-20261226T161624Z/detailed_results.json) · [Adjudication](evals/results/optimized-20261226T161624Z/adjudication.json) · [Audit](evals/results/optimized-20261226T161624Z/audit.json)
+[Methodology and reproduction](docs/EVALUATION.md) · [Case transcripts](evals/results/2026-12-26-final-2/REPORT.md) · [Metrics](evals/results/2026-12-26-final-2/summary.json) · [Raw results](evals/results/2026-12-26-final-2/detailed_results.json) · [Adjudication](evals/results/2026-12-26-final-2/adjudication.json) · [Audit](evals/results/2026-12-26-final-2/audit.json)
 
 ## Architecture
 
