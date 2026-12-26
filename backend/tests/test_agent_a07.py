@@ -102,7 +102,7 @@ class ApprovalTests(unittest.TestCase):
 try:
     from langchain_core.messages import AIMessage, HumanMessage
     from mcp import types
-    from app.agent.executor import TurnTrace, run_graph, execute_turn
+    from app.agent.executor import GenieResources, TurnTrace, run_graph, execute_turn
     from app.schemas.cart import AddCartItem, CartBudgetRequest
     GRAPH_AVAILABLE = True
 except ModuleNotFoundError:
@@ -117,7 +117,7 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         context.cart = cart
         model = ScriptModel(AIMessage(content="I will plan within 800."))
         session = ScriptSession()
-        reply = await run_graph(model, session, {}, [HumanMessage(content=context.message)], TurnTrace(), context)
+        reply = await run_graph(model, model.bind_tools([]), session, {}, [HumanMessage(content=context.message)], TurnTrace(), context)
         self.assertIn("800", reply)
         self.assertEqual(session.calls, [])
 
@@ -128,7 +128,8 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         context.pending_action = make_pending("add_to_cart", args, cart)
         updated = cart.model_copy(update={"version": 8, "constraints": cart.constraints.model_copy(update={"budget_paise": 90000})})
         session = ScriptSession(cart.model_dump(mode="json"), updated.model_dump(mode="json"))
-        await execute_turn(lambda: self.fail("Approval must not call model"), session, {}, [], TurnTrace(), context, None)
+        resources = GenieResources(lambda: self.fail("Approval must not call model"))
+        await execute_turn(resources, session, {}, [], TurnTrace(), context, None)
         self.assertEqual(session.calls, [("view_cart", {}), ("add_to_cart", args)])
 
     async def test_exhaustion_uses_text_only_history(self):
@@ -137,7 +138,7 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         context.cart = snapshot()
         model = ScriptModel(call("unavailable", {}), AIMessage(content="No further tools available."))
         with patch("app.agent.executor.MAX_TOOL_ROUNDS", 1):
-            reply = await run_graph(model, ScriptSession(), {}, [HumanMessage(content=context.message)], TurnTrace(), context)
+            reply = await run_graph(model, model.bind_tools([]), ScriptSession(), {}, [HumanMessage(content=context.message)], TurnTrace(), context)
         self.assertIn("No further tools", reply)
 
     async def test_hidden_budget_tool_cannot_dispatch(self):
@@ -146,7 +147,7 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         session = ScriptSession()
         model = ScriptModel(call("set_cart_budget", {"budget": 300}), AIMessage(content="I will plan within 300."))
         tools = {"set_cart_budget": types.Tool(name="set_cart_budget", inputSchema=CartBudgetRequest.model_json_schema())}
-        reply = await run_graph(model, session, tools, [HumanMessage(content=context.message)], TurnTrace(), context)
+        reply = await run_graph(model, model.bind_tools([]), session, tools, [HumanMessage(content=context.message)], TurnTrace(), context)
         self.assertIn("300", reply)
         self.assertEqual(session.calls, [])
 

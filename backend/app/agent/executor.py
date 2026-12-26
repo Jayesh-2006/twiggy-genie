@@ -11,6 +11,8 @@ from time import monotonic
 import httpx2
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import Runnable
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
@@ -180,6 +182,57 @@ def tool_schema(tool: types.Tool) -> dict:
         parameters["properties"]["selected_unit_price_paise"] = {"type": "integer", "description": "Exact selected catalogue unit price in paise, when known."}
     return {"type": "function", "function": {"name": tool.name, "description": tool.description or "", "parameters": parameters}}
 
+async def discover_tools(session: ClientSession) -> dict[str, types.Tool]:
+    # The public listing also initializes this session's SDK output validation.
+    discovered = await session.list_tools()
+    available = {tool.name: tool for tool in discovered.tools if tool.name in MODEL_TOOLS}
+    if (discovered.next_cursor is not None or set(available) != MODEL_TOOLS
+            or "place_order" not in {tool.name for tool in discovered.tools}):
+        raise TurnError("MCP_UNAVAILABLE", "Genie's commerce tools are unavailable")
+    return available
+
+
+class GenieResources:
+    """Reuse the provider client and its last successful binding across turns."""
+
+    def __init__(self, model_factory: Callable[[], ChatGoogleGenerativeAI]):
+        self.model_factory = model_factory
+        self.active_stream_turns: set[asyncio.Task] = set()
+        self.lock = asyncio.Lock()
+        self.model: ChatGoogleGenerativeAI | None = None
+        self.bound: Runnable | None = None
+        self.bound_schemas: list[dict] = []
+
+    async def get_model(self, available: dict[str, types.Tool]):
+        schemas = [tool_schema(tool) for tool in available.values()]
+        async with self.lock:
+            if self.model is not None and schemas == self.bound_schemas:
+                return self.model, self.bound
+
+            model = self.model
+            if model is None:
+                try:
+                    model = self.model_factory()
+                except Exception:
+                    raise TurnError("PROVIDER_UNAVAILABLE", "Genie could not start the model. Check your cart before trying again.") from None
+            try:
+                bound = model.bind_tools(deepcopy(schemas))
+            except Exception:
+                # An existing client may still be serving other turns.
+                if self.model is None:
+                    await model.aclose()
+                raise TurnError("PROVIDER_UNAVAILABLE", "Genie could not bind the commerce tool schemas") from None
+            self.model, self.bound, self.bound_schemas = model, bound, schemas
+            return model, bound
+
+    async def aclose(self):
+        # Disconnected SSE clients can leave a bounded turn running.
+        if self.active_stream_turns:
+            await asyncio.gather(*self.active_stream_turns, return_exceptions=True)
+        if self.model is not None:
+            await self.model.aclose()
+
+
 def model_result(name: str, data: dict) -> dict:
     if name == "get_profile" and "code" not in data:
         fields = ("city", "diet", "allergens", "default_budget_paise", "favorite_cuisines", "preferred_spice", "version")
@@ -300,7 +353,7 @@ async def approve_preview(session: ClientSession, pending: PreviewResponse, cont
     return order_text(trace.order)
 
 
-async def execute_turn(model_factory: Callable[[], BaseChatModel], session: ClientSession, available: dict[str, types.Tool],
+async def execute_turn(resources: GenieResources, session: ClientSession, available: dict[str, types.Tool],
                        history: list[BaseMessage], trace: TurnTrace, context: TurnContext,
                        pending: PreviewResponse | None) -> str:
     trace.context = context
@@ -333,15 +386,12 @@ async def execute_turn(model_factory: Callable[[], BaseChatModel], session: Clie
             trace.pending_action = context.pending_action
             return "Your proposed cart change is still pending. Reply yes or no before continuing.\n" + approval_text(context.pending_action, context)
         return "The previous proposal expired or your cart changed. Please request the action again."
-    try:
-        model = model_factory()
-    except Exception:
-        raise TurnError("PROVIDER_UNAVAILABLE", "Genie could not start the model. Check your cart before trying again.") from None
+    model, bound = await resources.get_model(available)
     await ensure_cart(session, context, trace)
-    return await run_graph(model, session, available, history, trace, context)
+    return await run_graph(model, bound, session, available, history, trace, context)
 
 
-async def run_turn(model_factory: Callable[[], BaseChatModel], token: str, history: list[BaseMessage], trace: TurnTrace,
+async def run_turn(resources: GenieResources, token: str, history: list[BaseMessage], trace: TurnTrace,
                    context: TurnContext, pending: PreviewResponse | None) -> str:
     try:
         error = None
@@ -351,12 +401,9 @@ async def run_turn(model_factory: Callable[[], BaseChatModel], token: str, histo
                 async with streamable_http_client(MCP_URL, http_client=http, terminate_on_close=False) as streams:
                     async with ClientSession(streams[0], streams[1], read_timeout_seconds=10) as session:
                         await session.initialize()
-                        discovered = await session.list_tools()
-                        available = {tool.name: tool for tool in discovered.tools if tool.name in MODEL_TOOLS}
-                        if set(available) != MODEL_TOOLS or "place_order" not in {tool.name for tool in discovered.tools}:
-                            raise TurnError("MCP_UNAVAILABLE", "Genie's commerce tools are unavailable")
+                        available = await discover_tools(session)
                         try:
-                            reply = await execute_turn(model_factory, session, available, history, trace, context, pending)
+                            reply = await execute_turn(resources, session, available, history, trace, context, pending)
                         except TurnError as exc:
                             error = exc
         if error is not None:
@@ -402,13 +449,9 @@ def time_context(now: datetime) -> str:
     return f"{local.isoformat()} ({period} in India; use this period)"
 
 
-async def run_graph(model: BaseChatModel, session: ClientSession, available: dict[str, types.Tool],
+async def run_graph(model: BaseChatModel, bound: Runnable, session: ClientSession, available: dict[str, types.Tool],
                     history: list[BaseMessage], trace: TurnTrace, context: TurnContext) -> str:
     trace.context = context
-    try:
-        bound = model.bind_tools([tool_schema(tool) for tool in available.values() if tool.name in MODEL_TOOLS])
-    except Exception:
-        raise TurnError("PROVIDER_UNAVAILABLE", "Genie could not bind the commerce tool schemas") from None
     weather = await current_weather(context.weather_location)
     prompt = (SYSTEM_PROMPT + "\nCurrent IST: " + time_context(datetime.now(IST))
               + "\nWeather data: " + json.dumps(weather, ensure_ascii=False)

@@ -129,6 +129,12 @@ MCP transport validation allows the local loopback and proxy hosts plus configur
 
 ## Genie Agent Orchestration
 
+Each executed turn initializes its own authenticated MCP session and calls the public `session.list_tools()` once. The SDK uses that listing to validate tool outputs in the same session. Genie requires the 13 model tools and `place_order` before proceeding. The listing and user credentials stay within the turn.
+
+`GenieResources` belongs to the FastAPI application lifespan. The first turn that needs inference creates the Gemini client. Genie converts the current tool definitions and compares them with the schemas used for the last successful binding. A lock protects client creation and rebinding. Matching schemas reuse the binding. A change produces a new binding while in-flight turns retain their own references. A failed rebind leaves the previous binding intact and fails the requesting turn.
+
+Approval-only paths can finish without using Gemini. The final synthesis at the tool limit uses the unbound model. Shutdown waits for outstanding streaming turns and closes the Gemini client. Local verification passed 56 deterministic checks, including concurrent initialization and schema rebinding, along with HTTP MCP and PostgreSQL integration checks. [Verification results](EVALUATION.md#local-verification)
+
 Genie runs inside FastAPI (`backend/app/agent/`) as a single-agent `LangGraph` `MessagesState` loop (`model ↔ tools`) powered by `ChatGoogleGenerativeAI` (default `gemini-3.5-flash-lite`, configurable via `GENIE_PROVIDER` and `GENIE_MODEL`).
 
 - **Tool surface split:**

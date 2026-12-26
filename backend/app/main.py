@@ -14,7 +14,7 @@ from app.api.auth import router as auth_router
 from app.api.cart import router as cart_router
 from app.api.catalogue import router as catalogue_router
 from app.api.orders import router as orders_router
-from app.agent.api import router as genie_router
+from app.agent.api import create_resources, router as genie_router
 from app.config import Settings
 from app.db.session import make_engine, make_session_factory
 from app.mcp import create_mcp
@@ -30,9 +30,13 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     app.state.engine = make_engine(settings)
     app.state.session_factory = make_session_factory(app.state.engine)
+    app.state.genie = create_resources(settings)
     try:
         async with mcp_server.session_manager.run():
-            yield
+            try:
+                yield
+            finally:
+                await app.state.genie.aclose()
     finally:
         await app.state.engine.dispose()
 

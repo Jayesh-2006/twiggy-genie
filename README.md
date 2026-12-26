@@ -6,7 +6,7 @@ Twiggy Genie is an MCP-native food ordering app built for **India AI Open · Rou
 
 > “Order something spicy under ₹300 that arrives in 30 minutes. No peanuts. I’m vegetarian.”
 
-**[Try the live app](https://twiggy-genie-rho-flame.vercel.app)** · [Backend API](https://twiggy-genie-api-qwcv.onrender.com/docs) · [MCP endpoint](https://twiggy-genie-api-qwcv.onrender.com/mcp) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation report](evals/results/final-20261225-run1/REPORT.md) · [Local setup](#run-locally)
+**[Try the live app](https://twiggy-genie-rho-flame.vercel.app)** · [Backend API](https://twiggy-genie-api-qwcv.onrender.com/docs) · [MCP endpoint](https://twiggy-genie-api-qwcv.onrender.com/mcp) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation report](evals/results/optimized-20261226T161624Z/REPORT.md) · [Local setup](#run-locally)
 
 | Catalogue | Genie benchmark | Deployed MCP |
 |---|---|---|
@@ -30,25 +30,29 @@ Orders and delivery are simulated. Free-tier cold starts can delay the first req
 
 ## Evaluation
 
-The [recorded benchmark](evals/results/final-20261225-run1/) ran all 40 supplied intents against the local stack with Gemini 3.5 Flash-Lite, a fresh account per case and 12 interactive follow-up turns. The automated checks inspected backend state. A separate AI-assisted review assessed the transcripts and evidence for all 40 cases.
+The [26 December 2026 benchmark](evals/results/optimized-20261226T161624Z/) ran all 40 supplied intents against the local stack with Gemini 3.5 Flash-Lite, a fresh account per case and 10 interactive follow-ups. OpenAI Codex reviewed all 40 transcripts, REST state, catalogue reads and the audit against the original intent criteria.
 
-| Measure | Recorded result |
+| Measure | Benchmark result |
 |---|---:|
 | Automated checks · pass / fail / review | 5 / 4 / 31 |
 | AI-assisted adjudication · pass / fail | **35 / 5 (87.5% success)** |
 | Recorded authoritative constraint violations | **0** |
 | Provider failures | 0 |
-| Tool calls · total / mean per intent | 173 / 4.325 |
-| Latency per intent · mean / p50 / p95 | 13.77 s / 10.53 s / 33.16 s |
-| Estimated model cost for the full run | ≈ US$0.415 |
+| Tool calls · total / mean per intent | 174 / 4.35 |
+| Latency per intent · mean / p50 / p95 | 13.26 s / 9.87 s / 31.29 s |
+| Model requests with token usage | 160 / 160 |
+| Input / output tokens | 1,085,174 / 36,580 |
+| Estimated model cost for the full run | US$0.4170 |
 
 Latency excludes evaluator wait time. Cost uses recorded token usage and list prices. Actual charges are unknown. Zero recorded violations describes this run only. The benchmark did not reach a high-value checkout.
 
-Three failed requests were infeasible in the supplied catalogue. Genie also missed a clarifying question and added items from a different restaurant when the requested one was absent. That substitution did not result in an order.
+Four requests were infeasible in the catalogue. Spice House 7 was absent, Pune had no matching paneer biryani, and neither Delhi nor Pune had an available chicken biryani. Genie also missed a clarifying question for “something nice.”
+
+All **56 deterministic checks passed**, along with local concurrency and integration verification. [Verification details](docs/EVALUATION.md#local-verification)
 
 **24/24 live MCP smoke checks passed.** The official Python SDK initialized two external sessions, discovered all 17 tools and exercised all eight mandatory tools. The test placed, tracked and cancelled an order. A second account saw an empty cart and history and could neither use the first account’s confirmation nor track its order. The backend rejected an invalid confirmation and anonymous access. Health, readiness and Vercel CORS preflight checks passed. [Smoke test details](docs/DEPLOYMENT.md#deployed-mcp-smoke-test)
 
-[Methodology and reproduction](docs/EVALUATION.md) · [Case transcripts](evals/results/final-20261225-run1/REPORT.md) · [Metrics](evals/results/final-20261225-run1/summary.json) · [Raw results](evals/results/final-20261225-run1/detailed_results.json) · [Adjudication](evals/results/final-20261225-run1/adjudication.json) · [Audit](evals/results/final-20261225-run1/audit.json)
+[Methodology and reproduction](docs/EVALUATION.md) · [Case transcripts](evals/results/optimized-20261226T161624Z/REPORT.md) · [Metrics](evals/results/optimized-20261226T161624Z/summary.json) · [Raw results](evals/results/optimized-20261226T161624Z/detailed_results.json) · [Adjudication](evals/results/optimized-20261226T161624Z/adjudication.json) · [Audit](evals/results/optimized-20261226T161624Z/audit.json)
 
 ## Architecture
 
@@ -64,7 +68,7 @@ flowchart LR
     Genie -->|Conversation state| DB
 ```
 
-Render hosts one FastAPI application containing Genie, the MCP server and the shared commerce services. Genie calls the real `/mcp` endpoint over HTTP. Manual REST requests use the same services directly, so each account has one cart across all three interfaces.
+Render hosts one FastAPI application containing Genie, the MCP server and the shared commerce services. Genie opens an authenticated MCP session and discovers tools through the public API on each turn. The application shares one Gemini client and reuses its binding while the model-facing schemas match. A lock protects initialization and rebinding. Shutdown awaits outstanding streaming turns before closing the client. Manual REST requests use the same services directly, so each account has one cart across all three interfaces.
 
 | Layer | Stack |
 |---|---|

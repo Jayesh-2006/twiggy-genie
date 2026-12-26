@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.agent.checkout import CheckoutPreview, is_approval, is_decline
 from app.agent.context import TurnContext
-from app.agent.executor import TURN_TIMEOUT, TurnError, TurnTrace, run_turn
+from app.agent.executor import GenieResources, TURN_TIMEOUT, TurnError, TurnTrace, run_turn
 from app.agent.llm import create_model
 from app.auth import CurrentIdentity, Session, api_error, bearer, unauthorized
 from app.models import Conversation, Message
@@ -24,7 +24,10 @@ from app.streaming import SSE_HEADERS, sse
 from app.services.catalogue import city_origin
 
 logger = logging.getLogger(__name__)
-active_stream_turns: set[asyncio.Task] = set()
+
+
+def create_resources(settings):
+    return GenieResources(lambda: create_model(settings))
 
 router = APIRouter(prefix="/api", tags=["genie"], responses={
     401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse},
@@ -206,8 +209,9 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
         raise api_error(409, "TURN_ALREADY_SUBMITTED", "This turn ID has already been used") from None
 
     settings = request.app.state.settings
+    resources = request.app.state.genie
     if "text/event-stream" not in request.headers.get("accept", "").lower():
-        return await finish_turn(session, user_id, conversation_id, form.turn_id, settings, token,
+        return await finish_turn(session, user_id, conversation_id, form.turn_id, settings, resources, token,
                                  history, context, pending_preview, TurnTrace())
 
     queue: asyncio.Queue = asyncio.Queue()
@@ -217,7 +221,7 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     async def worker():
         try:
             async with session_factory() as stream_session:
-                result = await finish_turn(stream_session, user_id, conversation_id, form.turn_id, settings, token,
+                result = await finish_turn(stream_session, user_id, conversation_id, form.turn_id, settings, resources, token,
                                            history, context, pending_preview, trace)
             if result.preview:
                 trace.emit("preview", result.preview.model_dump(mode="json"))
@@ -245,8 +249,8 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     # The durable claim was committed before starting the bounded worker. Finish
     # it even if the client disconnects; a repeated turn ID cannot replay effects.
     task = asyncio.create_task(worker())
-    active_stream_turns.add(task)
-    task.add_done_callback(active_stream_turns.discard)
+    resources.active_stream_turns.add(task)
+    task.add_done_callback(resources.active_stream_turns.discard)
 
     async def events():
         yield sse("turn_started", {"conversation_id": str(conversation_id), "turn_id": turn_id})
@@ -263,12 +267,12 @@ async def chat(form: ChatRequest, request: Request, identity: CurrentIdentity, s
     return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
-async def finish_turn(session, user_id, conversation_id, turn_uuid, settings, token, history, context,
+async def finish_turn(session, user_id, conversation_id, turn_uuid, settings, resources, token, history, context,
                       pending_preview, trace: TurnTrace) -> ChatResponse:
     turn_id = str(turn_uuid)
     error = None
     try:
-        reply = await run_turn(lambda: create_model(settings), token, history, trace,
+        reply = await run_turn(resources, token, history, trace,
                                context, pending_preview)
     except TurnError as exc:
         error = exc

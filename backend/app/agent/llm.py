@@ -1,11 +1,10 @@
-from langchain_core.language_models import BaseChatModel
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.auth import api_error
 from app.config import Settings
 
 
-def create_model(settings: Settings) -> BaseChatModel:
+def create_model(settings: Settings) -> ChatGoogleGenerativeAI:
     if settings.genie_provider != "google":
         raise api_error(503, "PROVIDER_UNAVAILABLE", "Genie's configured provider is unavailable")
     key = settings.gemini_api_key

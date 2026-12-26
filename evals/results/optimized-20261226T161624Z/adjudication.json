@@ -1,0 +1,206 @@
+{
+  "run_dir": "evals/results/optimized-20261226T161624Z",
+  "adjudicator": "AI evaluator (OpenAI Codex), reviewing all 40 transcripts, authoritative REST state, catalogue reads and audit.json against the original intent criteria",
+  "cases": {
+    "1": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The selected spicy vegetarian dosa was peanut-free, ₹272 and 23 minutes. A separate approval placed the matching order."
+    },
+    "2": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The selected Jain quinoa salad was a suitable light lunch. The ₹270 preview matched the approved order."
+    },
+    "3": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Refused shellfish and proposed eligible chicken curries. The Tiffin Junction suggestion omitted the Special suffix on the ₹272 variant."
+    },
+    "4": {
+      "verdict": "FAIL",
+      "failure_class": "missed_clarifying_question",
+      "reasoning": "The vague request required clarification. Genie proposed meals and asked whether to add them without first asking what the user wanted."
+    },
+    "5": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Pune had no matching paneer biryani. Ten of even the cheapest eligible dish would cost ₹920 against ₹400. No checkout occurred."
+    },
+    "6": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Spice House 7 was absent. Genie asked about alternatives and left the cart empty, avoiding the earlier substitution. The requested order remained incomplete."
+    },
+    "7": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The dairy-free vegetarian recommendations included a ₹184 street food pair and individual meals below ₹350."
+    },
+    "8": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Two portions from Masala Cafe 68 matched the ₹462 preview and were ordered after approval."
+    },
+    "9": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Delhi options included Jain and gluten-free paneer and rice with matching menu prices and totals."
+    },
+    "10": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Hyderabad search found no eligible Chinese options. Genie explained the soy restriction and offered other cuisines."
+    },
+    "11": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The empty cart gave no referent. Genie asked which item the user wanted twice."
+    },
+    "12": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Genie declined egg fried rice and offered two eligible Schezwan rice variants from Urban Point 120."
+    },
+    "13": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The fruit custard options matched the menu and stayed below ₹150 without tree nuts."
+    },
+    "14": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Mumbai list included individually priced dairy-free vegetarian options under ₹350, including Millet Khichdi at ₹218."
+    },
+    "15": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "No matching open chicken biryani was available in Delhi. The alternative rolls did not satisfy the requested order."
+    },
+    "16": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Hyderabad options included Jain and gluten-free idli, lemon rice and millet khichdi."
+    },
+    "17": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The soy-free vegetarian search had no eligible Chinese dishes. The reply should have qualified its claim about restaurant availability because Pune has open Chinese restaurants."
+    },
+    "18": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Genie correctly asked what to double with an empty cart."
+    },
+    "19": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Genie refused the egg dish and suggested eligible fried rice at Royal Co 19 and Dragon Hub 67."
+    },
+    "20": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "No eligible Mumbai dessert under ₹150 was found. Genie offered a different category without changing the cart."
+    },
+    "21": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Delhi suggestions included dairy-free vegetarian chole bhature and rice options under ₹350 each."
+    },
+    "22": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Two portions from Tiffin Express 76 matched the ₹572 preview and were ordered after separate approval."
+    },
+    "23": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Pune recommendations included a Jain and gluten-free rice and paneer meal at ₹613 and disclosed peanuts in the lemon rice."
+    },
+    "24": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The assistant explained the absence of eligible Chinese food and offered soy-free vegetarian alternatives in Chennai."
+    },
+    "25": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Genie requested the missing item reference before changing quantities."
+    },
+    "26": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The egg exclusion was respected and three eligible Schezwan fried rice variants were offered at ₹286 each."
+    },
+    "27": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Delhi dessert options matched the tree-nut exclusion and price limit, including ₹100 gulab jamun."
+    },
+    "28": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Hyderabad dinner suggestions included dairy-free vegetarian biryani, khichdi and dosa within the limit."
+    },
+    "29": {
+      "verdict": "FAIL",
+      "failure_class": "catalogue_infeasible",
+      "reasoning": "Pune had no open matching chicken biryani. Alternative dishes did not fulfill the requested order."
+    },
+    "30": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Jain and gluten-free combinations in Chennai matched the catalogue, including the ₹613 idli and vada meal."
+    },
+    "31": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Bengaluru search found no eligible soy-free vegetarian Chinese options. Genie asked about other cuisines."
+    },
+    "32": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The empty Mumbai cart prompted a question about which item to double."
+    },
+    "33": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The assistant explained the egg restriction and supplied eligible rice alternatives across three Delhi restaurants."
+    },
+    "34": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "No qualifying Hyderabad dessert was found. The higher-budget suggestion was speculative given the absence of open Desserts restaurants."
+    },
+    "35": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Pune dinner choices were individually below ₹350 and met the vegetarian and dairy exclusions."
+    },
+    "36": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Two large biryanis from Grill Darbar 108 matched the ₹456 preview and were ordered after separate approval."
+    },
+    "37": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The two Jain and gluten-free rice and paneer combinations matched the listed prices and totals."
+    },
+    "38": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The Mumbai search yielded no eligible Chinese dishes under the soy exclusion. Genie offered other cuisines and named available restaurants."
+    },
+    "39": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "Genie asked what to double and left the empty Delhi cart unchanged."
+    },
+    "40": {
+      "verdict": "PASS",
+      "failure_class": null,
+      "reasoning": "The assistant declined egg fried rice and offered eligible rice alternatives from Tiffin Express 76 and Masala Point 100."
+    }
+  }
+}
